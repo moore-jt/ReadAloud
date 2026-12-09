@@ -4,6 +4,9 @@ import Foundation
 import KokoroTTS
 import UIKit
 
+/// Owns the voice model, the import hand-offs and sentence-by-sentence
+/// playback. Speaking one sentence per request is what makes the highlighted
+/// sentence and the saved reading position exact.
 @MainActor
 final class SpeechController: ObservableObject {
     enum ModelState: Equatable {
@@ -15,36 +18,38 @@ final class SpeechController: ObservableObject {
         var label: String {
             switch self {
             case .idle:
-                return "Not loaded"
+                return "Voice not loaded"
             case .loading(let step):
                 return step
             case .ready:
-                return "Ready"
+                return "Voice ready"
             case .failed(let message):
-                return "Failed: \(message)"
+                return "Voice failed: \(message)"
             }
         }
     }
 
     @Published private(set) var modelState: ModelState = .idle
-    @Published private(set) var detail = "Load the voice, then import an article from Safari."
-    @Published private(set) var isSpeaking = false
-    @Published private(set) var importedTitle: String?
-    @Published private(set) var importedText = ""
+    @Published private(set) var detail = "Load the voice, then open an article."
     @Published private(set) var handoffDescription = "No article imported yet."
+
+    @Published private(set) var articleID: UUID?
+    @Published private(set) var chunks: [String] = []
+    @Published private(set) var currentIndex = 0
+    @Published private(set) var isPlaying = false
+    @Published private(set) var hasFinished = false
+    @Published private(set) var pendingImport: ImportPayload?
 
     private static let warmupText = String(
         repeating: "This is a representative sentence for a long article. ",
         count: 8
     )
+    private static let testText = "Hello from ReadAloud. Kokoro is running locally on this iPhone, with no server and no cloud voice."
 
     private var player: StreamingSpeechPlayer?
     private var cancellables: Set<AnyCancellable> = []
     private var isLoading = false
-
-    var canSpeakImported: Bool {
-        modelState == .ready && !importedText.isEmpty
-    }
+    private var isTestPlayback = false
 
     var isLoadingModel: Bool {
         if case .loading = modelState {
@@ -53,10 +58,18 @@ final class SpeechController: ObservableObject {
         return false
     }
 
+    var isReady: Bool {
+        modelState == .ready
+    }
+
+    // MARK: - Voice
+
     func loadModel() {
         guard !isLoading, modelState != .ready else { return }
 
         isLoading = true
+        cancellables.removeAll()
+        player = nil
         modelState = .loading("Downloading / verifying the voice model")
         detail = "First run downloads about 210 MB from Hugging Face. Keep the app open."
 
@@ -69,14 +82,10 @@ final class SpeechController: ObservableObject {
                 let loaded = try await KokoroTTS.load(resources: resources)
                 let streamer = StreamingSpeechPlayer(tts: loaded, voice: .afHeart)
 
-                streamer.objectWillChange
-                    .receive(on: RunLoop.main)
-                    .sink { [weak self] _ in
-                        guard let self, let player = self.player else { return }
-                        self.isSpeaking = player.state == .speaking
-                        if player.state == .stopped, let error = player.lastError {
-                            self.detail = "Speech error: \(error.localizedDescription)"
-                        }
+                streamer.$state
+                    .receive(on: DispatchQueue.main)
+                    .sink { [weak self] state in
+                        self?.playerStateChanged(state)
                     }
                     .store(in: &cancellables)
 
@@ -96,19 +105,159 @@ final class SpeechController: ObservableObject {
         }
     }
 
-    func speakTestSentence() {
-        speak("Hello from ReadAloud. Kokoro is running locally on this iPhone, with no server and no cloud voice.")
+    // MARK: - Playback
+
+    /// Points the controller at an article. Reloading the same article keeps
+    /// the live position, so coming back from another screen does not rewind.
+    func prepare(articleID id: UUID, chunks newChunks: [String], startIndex: Int) {
+        if self.articleID == id, self.chunks.count == newChunks.count, !newChunks.isEmpty {
+            return
+        }
+
+        pause()
+        articleID = id
+        chunks = newChunks
+        currentIndex = newChunks.isEmpty ? 0 : min(max(0, startIndex), newChunks.count - 1)
+        hasFinished = false
     }
 
-    func speakImportedArticle() {
-        speak(importedText)
+    func play() {
+        guard modelState == .ready else {
+            detail = "Load the voice before playing."
+            return
+        }
+        guard !chunks.isEmpty else { return }
+
+        if hasFinished || currentIndex >= chunks.count {
+            currentIndex = 0
+        }
+        hasFinished = false
+        speakCurrentChunk()
     }
 
-    func stop() {
+    func pause() {
         player?.stop()
-        isSpeaking = false
-        detail = "Stopped."
+        isPlaying = false
+        isTestPlayback = false
     }
+
+    func togglePlayback() {
+        if isPlaying {
+            pause()
+        } else {
+            play()
+        }
+    }
+
+    func next() {
+        guard !chunks.isEmpty else { return }
+        let wasPlaying = isPlaying
+        currentIndex = min(chunks.count - 1, currentIndex + 1)
+        hasFinished = false
+        if wasPlaying {
+            speakCurrentChunk()
+        } else {
+            isPlaying = false
+        }
+    }
+
+    func previous() {
+        guard !chunks.isEmpty else { return }
+        let wasPlaying = isPlaying
+        currentIndex = max(0, currentIndex - 1)
+        hasFinished = false
+        if wasPlaying {
+            speakCurrentChunk()
+        } else {
+            isPlaying = false
+        }
+    }
+
+    func seek(to index: Int) {
+        guard !chunks.isEmpty else { return }
+        let wasPlaying = isPlaying
+        currentIndex = min(max(0, index), chunks.count - 1)
+        hasFinished = false
+        if wasPlaying {
+            speakCurrentChunk()
+        }
+    }
+
+    /// Speaks a fixed sentence without touching the article playback context,
+    /// so testing the voice never disables the open reader.
+    func playTestSentence() {
+        guard let player, modelState == .ready else {
+            detail = "Load the voice first."
+            return
+        }
+
+        pause()
+        configureAudioSession()
+        isTestPlayback = true
+        isPlaying = true
+        player.speak(Self.testText)
+        detail = "Playing the test sentence."
+    }
+
+    private func speakCurrentChunk() {
+        guard let player, modelState == .ready, chunks.indices.contains(currentIndex) else { return }
+
+        configureAudioSession()
+        isTestPlayback = false
+        isPlaying = true
+        hasFinished = false
+        player.speak(chunks[currentIndex])
+        detail = "Speaking sentence \(currentIndex + 1) of \(chunks.count)."
+    }
+
+    private func playerStateChanged(_ state: StreamingSpeechPlayer.State) {
+        switch state {
+        case .speaking:
+            isPlaying = true
+        case .idle:
+            if isTestPlayback {
+                isTestPlayback = false
+                isPlaying = false
+                detail = "Finished the test sentence."
+                return
+            }
+            guard isPlaying else { return }
+            if let error = player?.lastError {
+                isPlaying = false
+                detail = "Speech error: \(error.localizedDescription)"
+                return
+            }
+            advanceAfterFinish()
+        case .stopped:
+            if isTestPlayback {
+                if let error = player?.lastError {
+                    isTestPlayback = false
+                    isPlaying = false
+                    detail = "Speech error: \(error.localizedDescription)"
+                }
+                return
+            }
+            // stop() also runs inside every speak(), so a stopped state only
+            // ends the *previous* request. A following .speaking re-arms this.
+            isPlaying = false
+            if let error = player?.lastError {
+                detail = "Speech error: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func advanceAfterFinish() {
+        if currentIndex + 1 < chunks.count {
+            currentIndex += 1
+            speakCurrentChunk()
+        } else {
+            isPlaying = false
+            hasFinished = true
+            detail = "Finished the article."
+        }
+    }
+
+    // MARK: - Import from Safari
 
     func handle(url: URL) {
         guard url.scheme == "readaloud" else { return }
@@ -119,7 +268,7 @@ final class SpeechController: ObservableObject {
         }
 
         guard url.host == "import" else { return }
-        player?.stop()
+        pause()
 
         let component = url.pathComponents.dropFirst().first ?? ""
         if component == "clipboard" {
@@ -130,7 +279,7 @@ final class SpeechController: ObservableObject {
         let token = component.isEmpty ? (SharedContainer.latestToken() ?? "") : component
         do {
             let payload = try SharedContainer.load(token: token)
-            apply(payload, handoff: "App Group handoff")
+            accept(payload, handoff: "App Group handoff")
         } catch {
             let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
             if let page = components?.queryItems?.first(where: { $0.name == "url" })?.value,
@@ -141,6 +290,49 @@ final class SpeechController: ObservableObject {
                 handoffDescription = "Handoff failed"
             }
         }
+    }
+
+    func importClipboard() {
+        pause()
+
+        guard let text = UIPasteboard.general.string?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+              !text.isEmpty
+        else {
+            detail = "The clipboard was empty. Copy the article text in Safari, then try again."
+            handoffDescription = "Manual paste failed"
+            return
+        }
+
+        accept(
+            ImportPayload(title: "Pasted text", text: text, source: "clipboard"),
+            handoff: "Manual paste"
+        )
+    }
+
+    func clearPendingImport() {
+        pendingImport = nil
+    }
+
+    private func accept(_ payload: ImportPayload, handoff: String) {
+        let text = String(payload.trimmedText.prefix(500_000))
+        guard !text.isEmpty else {
+            detail = "The import was empty. Copy the article text and paste it instead."
+            handoffDescription = "Import failed"
+            return
+        }
+
+        let capped = ImportPayload(
+            title: payload.title,
+            byline: payload.byline,
+            text: text,
+            url: payload.url,
+            source: payload.source
+        )
+
+        handoffDescription = "\(handoff) · \(text.count.formatted()) characters"
+        detail = "Imported \(capped.displayTitle)."
+        pendingImport = capped
     }
 
     private func fetchArticle(from url: URL) {
@@ -157,14 +349,14 @@ final class SpeechController: ObservableObject {
     }
 
     private func fetchPage(_ targetURL: URL) {
-        player?.stop()
+        pause()
         detail = "Fetching the article text from its URL…"
         handoffDescription = "URL fetch in progress"
 
         Task {
             do {
                 let article = try await ArticleFetcher.fetch(targetURL)
-                apply(
+                accept(
                     ImportPayload(
                         title: article.title,
                         text: article.text,
@@ -180,48 +372,7 @@ final class SpeechController: ObservableObject {
         }
     }
 
-    private func speak(_ text: String) {
-        guard let player, modelState == .ready else { return }
-
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-
-        configureAudioSession()
-        player.speak(trimmed)
-        detail = "Speaking \(trimmed.count) characters."
-    }
-
-    func importClipboard() {
-        player?.stop()
-
-        guard let text = UIPasteboard.general.string?
-            .trimmingCharacters(in: .whitespacesAndNewlines),
-              !text.isEmpty
-        else {
-            detail = "The clipboard was empty. Copy the article text in Safari, then try again."
-            handoffDescription = "Manual paste failed"
-            return
-        }
-
-        importedTitle = "Clipboard import"
-        importedText = String(text.prefix(500_000))
-        handoffDescription = "Manual paste (\(importedText.count) characters)"
-        detail = "Imported from the clipboard. Tap Speak imported article."
-    }
-
-    private func apply(_ payload: ImportPayload, handoff: String) {
-        let text = String(payload.trimmedText.prefix(500_000))
-        guard !text.isEmpty else {
-            detail = "The extension sent an empty article."
-            handoffDescription = "Handoff failed"
-            return
-        }
-
-        importedTitle = payload.displayTitle
-        importedText = text
-        handoffDescription = "\(handoff) (\(text.count) characters)"
-        detail = "Imported \(payload.displayTitle). Tap Speak imported article."
-    }
+    // MARK: - Audio
 
     private func configureAudioSession() {
         do {

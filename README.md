@@ -1,31 +1,37 @@
-# ReadAloud — Phase 0
+# ReadAloud — Phase 1
 
-Minimal on-device TTS reader for iPhone, built to prove four things before the
-real app exists:
+An on-device reader for iPhone. It reads Safari articles, PDFs, Word documents
+and pasted text aloud with Kokoro-82M, one sentence at a time, and keeps your
+place in a local library. All speech runs on the phone.
 
-1. A GitHub Actions macOS runner can build this project unsigned, with the
-   Kokoro package and the Safari extension embedded.
-2. A free Apple ID can install that IPA with Sideloadly and later refresh it
-   with SideStore.
-3. The Safari extension can extract an article with Readability and hand it to
-   the app — first through a shared App Group, with a URL-fetch fallback and manual paste.
-4. Kokoro-82M can synthesize and stream speech on the phone.
+The build path from Phase 0 still carries it: GitHub Actions makes an unsigned
+IPA, Sideloadly signs it with a free Apple ID, and SideStore or Sideloadly
+refreshes it weekly.
 
-There is intentionally **no Share Extension and no Chatterbox Nano** in Phase 0.
+Phase 1 adds the reading experience — sentence highlighting and tap-to-jump,
+saved reading position, play/pause and previous/next sentence controls, PDF and
+`.docx` import, and a library of saved articles. Still out of scope: Share
+Extension, voice picker, speed control, lock-screen controls and Chatterbox Nano.
 
 ## Status
 
-Built and installed on the iPhone on 2026-12-09. GitHub Actions run `48379877932`
-produced the unsigned IPA; Sideloadly signed it as `com.readaloud.app.7XK48W3HNR`
-(team `7XK48W3HNR`) and the profile expires **2026-12-16 12:25 local**. The Safari
+Phase 0 built and installed on the iPhone on 2026-12-09. GitHub Actions run
+`48379877932` produced the unsigned IPA; Sideloadly signed it as
+`com.readaloud.app.7XK48W3HNR` (team `7XK48W3HNR`) and the profile expires
+**2026-12-16 12:25 local**.
+
+The Phase 1 reading code (version 0.2.0) has **not been built yet** — there is no
+Mac in this setup, so the next Actions run is its first compile. The Safari
 handoff, Kokoro playback quality and the thermal/battery numbers are still
 unmeasured — see [What to report back](#what-to-report-back).
 
 ## What is in the scaffold
 
 - `project.yml` — XcodeGen spec; the Xcode project is generated, never committed.
-- `Sources/App` — SwiftUI app, Kokoro loading, streaming playback, import routing.
-- `Sources/Core` — shared payload and App Group resolution (`ALTAppGroups` aware).
+- `Sources/App` — SwiftUI library and reader, Kokoro loading, sentence playback,
+  import routing, PDF/`.docx` extraction.
+- `Sources/Core` — article model, on-disk library, sentence splitter, shared payload
+  and App Group resolution (`ALTAppGroups` aware).
 - `Extensions/Safari` — native message handler plus the web extension resources.
 - `Config` — entitlements for the app and the Safari extension.
 - `.github/workflows/ios.yml` — unsigned IPA build.
@@ -104,24 +110,27 @@ the preferred handoff is lost.
 3. Allow the extension access to the website when Safari asks.
 4. Reload the page once after installing, so the content script is injected.
 
-## 4. Run the Phase 0 test
+## 4. Run the Phase 1 test
 
-1. Launch ReadAloud → **Load Kokoro voice**. The first run downloads about
-   210 MB from Hugging Face and then compiles/warms the Core ML models. Keep the
-   app open; this can take a few minutes on first run.
-2. Tap **Speak test sentence**. You should hear Kokoro within roughly a second
-   of tapping after warmup.
-3. Open an article in Safari → tap the ReadAloud toolbar button.
-4. The app should open and show one of:
-   - **App Group handoff** — the preferred path.
-   - **URL fetch** — the fallback when free signing strips/renames the App
-     Group. The extension asked the app to fetch and extract the public page
-     itself. Logged-in and paywalled pages will fail here.
-5. Tap **Speak imported article**.
+1. Launch ReadAloud → tap the waveform button → **Load Kokoro voice**. The first
+   run downloads about 210 MB from Hugging Face and then compiles/warms the Core ML
+   models. Keep the app open; this can take a few minutes.
+2. Tap **Speak test sentence**. You should hear Kokoro within roughly a second of
+   tapping after warmup.
+3. Open an article in Safari → tap the ReadAloud toolbar button. The article opens
+   in the reader and is saved in the library. The footer under the library list
+   says which handoff was used: App Group, URL fetch or manual paste.
+4. In the reader, tap **play**. The current sentence is highlighted and the view
+   follows along. Use pause, previous and next, or tap any sentence to jump there.
+5. Go back and reopen the article: it resumes at the sentence you left, and the
+   library row shows the same percentage.
+6. Tap **+ → Import PDF or Word file** and pick a PDF or `.docx`. It is added to
+   the library and opened the same way. Old `.doc`, `.rtf` and password-protected
+   files are refused with a message.
 
-If both automatic handoffs fail, use **Paste text from clipboard** in the app:
-copy the article text in Safari, return to ReadAloud, and tap that button. The
-system may ask for paste permission.
+If the Safari handoff fails, use **+ → Paste text from clipboard**: copy the
+article text in Safari, return to ReadAloud, and use the menu. The system may ask
+for paste permission.
 
 Why not a pasteboard handoff? `UIPasteboard.general` cannot be written from a
 UI-less app extension; the write silently fails. The Safari native handler is
@@ -131,10 +140,14 @@ exactly that kind of extension, so the second automatic path is URL fetch.
 
 - Did CI build succeed? If not, the first error from `xcodebuild.log`.
 - Did Sideloadly install and did the app launch?
-- Did the Safari extension appear in Settings, and which handoff label did the
-  app show: **App Group**, **URL fetch**, or manual paste?
-- Time from tapping **Speak test sentence** to first audio, and the phone's
-  thermal state after 10 minutes of continuous speech.
+- Did the Safari extension appear in Settings, and which handoff label appeared in
+  the library footer: **App Group**, **URL fetch**, or manual paste?
+- Did sentence highlighting follow the voice, and did reopening an article resume
+  at the right sentence?
+- Did PDF and `.docx` import both work? Note the exact error text for any that failed.
+- Time from tapping **Speak test sentence** to first audio, whether the pause
+  between sentences is noticeable, and the phone's thermal state after 10 minutes
+  of continuous speech.
 - Any crash logs or on-screen error text.
 
 ## 7-day refresh with SideStore (optional, cable-free)
@@ -195,9 +208,13 @@ task only makes a missed deadline loud instead of silent. Enabling iTunes
   `runtime.sendNativeMessage`.
 - Playback uses the Kokoro package's `StreamingSpeechPlayer`, which splits text
   into ~160-character segments, keeps at most two segments scheduled, and plays
-  gaplessly through `AVAudioEngine`.
-- `UIBackgroundModes: audio` is set. Phase 0 does not yet publish Now Playing
-  metadata or handle remote commands; that is Phase 1.
+  gaplessly through `AVAudioEngine`. ReadAloud feeds it one sentence at a time so
+  highlighting and position are exact; sentences are synthesised separately, so a
+  short gap between them is expected.
+- The reader saves the current sentence index. The library index is rewritten on
+  every move; the article text never is.
+- `UIBackgroundModes: audio` is set. Now Playing metadata, remote commands and
+  speed control are Phase 2.
 - Model files are cached in Application Support and excluded from backup.
 - No secrets belong in this repo. Never commit an Apple ID password, app-specific
   password, or API key.

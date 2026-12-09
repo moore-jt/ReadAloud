@@ -34,7 +34,8 @@ extensions (FB13636156).
 
 ## Import
 
-- PDF and Word: iOS share sheet into the app (Share Extension is out of scope for Phase 0).
+- PDF and Word: the **+** menu in the library, then pick a file (a Share Extension is
+  out of scope through Phase 1).
 - Google Docs: export or print to PDF, then import. Chrome on iOS cannot run extensions.
 - Books: DRM-free files only.
 
@@ -54,17 +55,15 @@ This project uses 2 App IDs.
 
 ## Phases
 
-**Phase 0 — prove the path (current).**
+**Phase 0 — prove the path (done).**
 XcodeGen project, minimal app, Safari extension with Readability and both handoffs,
-Kokoro download/load/prewarm/playback, unsigned IPA workflow. Done when the app runs
-on the iPhone and speaks a Kokoro voice.
+Kokoro download/load/prewarm/playback, unsigned IPA workflow. Built and installed on
+2026-12-09, so the build half is settled. Still open: the Safari handoff on the phone,
+Kokoro playback quality, and the thermal/battery numbers.
 
-Built and installed on 2026-12-09, so the build half is settled. Still open: the
-Safari handoff, Kokoro playback quality, and the thermal/battery numbers.
-
-**Phase 1 — reading experience.**
+**Phase 1 — reading experience (current).**
 Long-text chunking and sentence highlighting, reading position, playback controls,
-PDF and Word import, library of saved articles.
+PDF, Word (.docx) and text-file import, library of saved articles.
 
 **Phase 2 — polish.**
 Voice picker, speed, background audio and lock-screen controls, optional Chatterbox Nano.
@@ -88,3 +87,25 @@ Voice picker, speed, background audio and lock-screen controls, optional Chatter
   Sideloadly renames the group and records the replacement in `ALTAppGroups`, which
   `SharedContainer` already reads first, so the preferred handoff may still work.
 - Time to first audio, thermal state and battery drain on Kokoro.
+
+## Where Phase 1 stands
+
+- **Sentence engine.** `ReadingText` splits each article at `.` `!` `?` `…` and
+  paragraph breaks, merges short chunks whose next word starts lowercase so
+  “Dr. smith” survives, and cuts anything over 320 characters at a word boundary.
+  Playback asks `StreamingSpeechPlayer` for one sentence at a time, which makes the
+  highlight and the saved position exact. The trade-off is a short synthesis gap
+  between sentences instead of one gapless stream.
+- **Reader.** Tap a sentence to jump there; play/pause, previous and next move by
+  sentence. The current sentence is written to the library after every move and is
+  restored when the article is reopened.
+- **Library.** Metadata lives in `Application Support/ReadAloud/library.json`, text
+  in `Application Support/ReadAloud/Articles/<uuid>.json`, so a position update
+  rewrites only the small index. Text is capped at 500,000 characters per article.
+- **Import.** Safari, URL-fetch and clipboard hand-offs save into the library and open
+  the reader. PDF uses PDFKit. `.docx` is unpacked by a small built-in ZIP reader on
+  top of the Compression framework and read with XMLParser. Old `.doc`, `.rtf` and
+  password-protected files are refused with a message.
+- **Not verified.** There is no Mac here, so none of Phase 1 has been compiled yet;
+  the next push is the first real build. The riskiest pieces are the ZIP reader and
+  the `.idle`-driven auto-advance. Check the CI log first, then those two on the phone.

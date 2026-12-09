@@ -1,0 +1,234 @@
+import SwiftUI
+
+/// One article: sentence-by-sentence highlighting, tap-to-jump, and transport
+/// controls. The current sentence is the single source of truth for position,
+/// which is saved to the library as it changes.
+struct ReaderView: View {
+    let articleID: UUID
+
+    @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var speech: SpeechController
+
+    @State private var chunks: [String] = []
+    @State private var isLoading = true
+    @State private var loadError: String?
+    @State private var showVoice = false
+
+    private var article: Article? {
+        library.article(articleID)
+    }
+
+    private var highlightIndex: Int? {
+        speech.articleID == articleID ? speech.currentIndex : nil
+    }
+
+    var body: some View {
+        Group {
+            if isLoading {
+                ProgressView("Loading article…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let loadError {
+                ContentUnavailableView(
+                    "Could not open this article",
+                    systemImage: "text.slash",
+                    description: Text(loadError)
+                )
+            } else if chunks.isEmpty {
+                ContentUnavailableView(
+                    "No readable text",
+                    systemImage: "text.slash",
+                    description: Text("This article was saved without text.")
+                )
+            } else {
+                reader
+            }
+        }
+        .navigationTitle(article?.displayTitle ?? "Reader")
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: articleID) {
+            await load()
+        }
+        .onDisappear {
+            speech.pause()
+        }
+        .sheet(isPresented: $showVoice) {
+            VoiceSettingsView()
+        }
+    }
+
+    private var reader: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 10) {
+                    header
+                    ForEach(chunks.indices, id: \.self) { index in
+                        sentenceRow(index)
+                            .id(index)
+                    }
+                }
+                .padding(.horizontal)
+                .padding(.vertical, 12)
+            }
+            .onChange(of: speech.currentIndex) { _, index in
+                guard speech.articleID == articleID else { return }
+                library.setPosition(index, for: articleID)
+                guard speech.isPlaying else { return }
+
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    proxy.scrollTo(index, anchor: .center)
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                controls
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let byline = article?.byline, !byline.isEmpty {
+                Text(byline)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+
+            HStack(spacing: 6) {
+                Text(article?.sourceLabel ?? "Article")
+                if let host = article?.host {
+                    Text("·")
+                    Text(host)
+                }
+                Text("·")
+                Text("\(chunks.count) sentences")
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+        .padding(.bottom, 6)
+    }
+
+    private func sentenceRow(_ index: Int) -> some View {
+        let isCurrent = highlightIndex == index
+
+        return Text(chunks[index])
+            .font(.body)
+            .lineSpacing(3)
+            .foregroundStyle(isCurrent ? Color.primary : Color.secondary)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                isCurrent ? Color.accentColor.opacity(0.16) : Color.clear,
+                in: RoundedRectangle(cornerRadius: 7)
+            )
+            .contentShape(Rectangle())
+            .onTapGesture {
+                speech.seek(to: index)
+                library.setPosition(index, for: articleID)
+            }
+    }
+
+    private var controls: some View {
+        VStack(spacing: 10) {
+            if !speech.isReady {
+                Button {
+                    showVoice = true
+                } label: {
+                    Label(
+                        speech.isLoadingModel ? "Loading the voice…" : "Load the voice to play",
+                        systemImage: "waveform"
+                    )
+                    .font(.footnote)
+                }
+                .disabled(speech.isLoadingModel)
+            }
+
+            HStack(spacing: 36) {
+                Button {
+                    speech.previous()
+                } label: {
+                    Image(systemName: "backward.fill")
+                        .font(.title3)
+                }
+                .disabled(speech.currentIndex <= 0 || speech.articleID != articleID)
+                .accessibilityLabel("Previous sentence")
+
+                Button {
+                    speech.togglePlayback()
+                } label: {
+                    Image(systemName: speech.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                        .font(.system(size: 48))
+                }
+                .disabled(!speech.isReady || speech.articleID != articleID)
+                .accessibilityLabel(speech.isPlaying ? "Pause" : "Play")
+
+                Button {
+                    speech.next()
+                } label: {
+                    Image(systemName: "forward.fill")
+                        .font(.title3)
+                }
+                .disabled(
+                    speech.currentIndex >= chunks.count - 1 || speech.articleID != articleID
+                )
+                .accessibilityLabel("Next sentence")
+            }
+            .buttonStyle(.plain)
+
+            Text(progressText)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity)
+        .background(.bar)
+    }
+
+    private var progressText: String {
+        let total = chunks.count
+        guard total > 0 else { return "" }
+
+        let index = min(speech.currentIndex, total - 1)
+        let percent = Int((Double(index) / Double(total) * 100).rounded())
+        return "Sentence \(index + 1) of \(total) · \(percent)%"
+    }
+
+    private func load() async {
+        isLoading = true
+        loadError = nil
+
+        guard let article = library.article(articleID) else {
+            loadError = "This article is no longer in the library."
+            isLoading = false
+            return
+        }
+
+        let text = library.text(for: article)
+        guard !text.isEmpty else {
+            loadError = "The saved text for this article is missing."
+            isLoading = false
+            return
+        }
+
+        let computed = await Task.detached(priority: .userInitiated) {
+            ReadingText.chunks(from: text)
+        }.value
+
+        chunks = computed
+        speech.prepare(
+            articleID: articleID,
+            chunks: computed,
+            startIndex: min(article.position, max(0, computed.count - 1))
+        )
+        isLoading = false
+    }
+}
+
+#Preview {
+    NavigationStack {
+        ReaderView(articleID: UUID())
+            .environmentObject(LibraryStore())
+            .environmentObject(SpeechController())
+    }
+}

@@ -1,7 +1,7 @@
 import Foundation
 
 /// The text and metadata handed from the Safari extension to the app.
-struct ImportPayload: Codable, Sendable {
+struct ImportPayload: Codable, Equatable, Sendable {
     let title: String
     let byline: String?
     let text: String
