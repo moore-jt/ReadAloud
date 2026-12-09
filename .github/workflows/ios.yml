@@ -10,7 +10,11 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-26
+    # macos-26 is the 3-core arm64 pool and can sit in the queue for 15+ minutes
+    # before giving up ("job was not acquired by Runner of type hosted").
+    # macos-26-intel ships the same Xcode 26.6 / iOS 26 SDK with 4 cores and
+    # 14 GB, and cross-compiles the arm64 device slice perfectly well.
+    runs-on: macos-26-intel
     timeout-minutes: 60
 
     steps:
@@ -21,9 +25,10 @@ jobs:
 
       - name: Select Xcode
         run: |
-          if [ -d /Applications/Xcode_26.6.app ]; then
-            sudo xcode-select -s /Applications/Xcode_26.6.app
-          fi
+          # Pick the newest Xcode 26.x this image actually has.
+          BEST="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)"
+          echo "Using: ${BEST:-image default}"
+          if [ -n "$BEST" ]; then sudo xcode-select -s "$BEST"; fi
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
 
