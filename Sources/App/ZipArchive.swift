@@ -110,6 +110,9 @@ struct ZipArchive {
         guard expectedSize > 0 else { return [] }
 
         var output = [UInt8](repeating: 0, count: expectedSize)
+        let capacity = expectedSize
+        let inputCount = input.count
+
         let written = input.withUnsafeBytes { (source: UnsafeRawBufferPointer) -> Int in
             output.withUnsafeMutableBytes { (destination: UnsafeMutableRawBufferPointer) -> Int in
                 guard let sourceBase = source.bindMemory(to: UInt8.self).baseAddress,
@@ -120,9 +123,9 @@ struct ZipArchive {
 
                 return compression_decode_buffer(
                     destinationBase,
-                    output.count,
+                    capacity,
                     sourceBase,
-                    input.count,
+                    inputCount,
                     nil,
                     COMPRESSION_ZLIB
                 )
