@@ -41,10 +41,13 @@ extensions (FB13636156).
 ## Build and install
 
 - XcodeGen reads `project.yml` and makes the Xcode project.
-- GitHub Actions on `macos-26` builds unsigned and uploads `ReadAloud-unsigned-ipa`
-  and `xcodebuild-log`.
+- GitHub Actions on `macos-26-intel` builds unsigned and uploads `ReadAloud-unsigned-ipa`
+  and `xcodebuild-log`. The arm64 `macos-26` label failed to acquire a runner twice
+  ("job was not acquired by Runner of type hosted"); the Intel image carries the same
+  Xcode 26.6 / iOS 26 SDK and a quieter queue. GitHub drops Intel runners in 2027.
 - Sideloadly signs with the free Apple ID and installs over USB.
-- SideStore refreshes the 7-day signature.
+- Sideloadly's daemon refreshes the 7-day signature; `tools/refresh-watch.ps1` warns
+  when a refresh is overdue. SideStore is the cable-free alternative.
 
 Free account limits: 7-day expiry, 3 apps installed (SideStore counts), 10 App IDs.
 This project uses 2 App IDs.
@@ -56,6 +59,9 @@ XcodeGen project, minimal app, Safari extension with Readability and both handof
 Kokoro download/load/prewarm/playback, unsigned IPA workflow. Done when the app runs
 on the iPhone and speaks a Kokoro voice.
 
+Built and installed on 2026-12-09, so the build half is settled. Still open: the
+Safari handoff, Kokoro playback quality, and the thermal/battery numbers.
+
 **Phase 1 — reading experience.**
 Long-text chunking and sentence highlighting, reading position, playback controls,
 PDF and Word import, library of saved articles.
@@ -63,8 +69,22 @@ PDF and Word import, library of saved articles.
 **Phase 2 — polish.**
 Voice picker, speed, background audio and lock-screen controls, optional Chatterbox Nano.
 
+## Where Phase 0 stands
+
+- **Build.** Green. Run `48379877932` produced `ReadAloud-unsigned.ipa` (14 MB) with
+  the app, the Safari extension and its web resources inside.
+- **Install.** Done. Sideloadly signed with the free Apple ID and installed as
+  `com.readaloud.app.7XK48W3HNR` (team `7XK48W3HNR`); the suffix is normal for a free
+  account. The Safari extension was not dropped (`drop_plugins = 0`).
+- **Signature.** Expires 2026-12-16 12:25 local. The daemon refreshes at 96h
+  (2026-12-13 12:26); the watch task starts warning at 72h, one minute before that
+  attempt, so a missed refresh is loud rather than silent.
+- **Unmeasured.** Everything in the risk list below.
+
 ## Risks to test in Phase 0
 
 - Does the Safari extension stay enabled after free re-signing?
 - Does the App Group entitlement survive re-signing, or does the URL fetch path carry the load?
+  Sideloadly renames the group and records the replacement in `ALTAppGroups`, which
+  `SharedContainer` already reads first, so the preferred handoff may still work.
 - Time to first audio, thermal state and battery drain on Kokoro.

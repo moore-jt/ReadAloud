@@ -13,6 +13,14 @@ real app exists:
 
 There is intentionally **no Share Extension and no Chatterbox Nano** in Phase 0.
 
+## Status
+
+Built and installed on the iPhone on 2026-12-09. GitHub Actions run `48379877932`
+produced the unsigned IPA; Sideloadly signed it as `com.readaloud.app.7XK48W3HNR`
+(team `7XK48W3HNR`) and the profile expires **2026-12-16 12:25 local**. The Safari
+handoff, Kokoro playback quality and the thermal/battery numbers are still
+unmeasured — see [What to report back](#what-to-report-back).
+
 ## What is in the scaffold
 
 - `project.yml` — XcodeGen spec; the Xcode project is generated, never committed.
@@ -28,7 +36,8 @@ There is intentionally **no Share Extension and no Chatterbox Nano** in Phase 0.
 
 - A **GitHub account** and a repo you can push this folder to. A **public** repo
   is recommended: macOS runner minutes are free there (private repos get 2,000
-  minutes/month, and macOS counts 10×).
+  minutes/month, and macOS counts 10×). This repo is currently **private**, so each
+  build spends roughly 10× its wall-clock time against that 2,000-minute allowance.
 - A **Windows PC with iTunes** installed, a USB cable, and your iPhone.
   Sideloadly runs on Windows; SideStore needs the PC only once for setup.
 - Your **free Apple ID**. Do not share the password here — Sideloadly asks for
@@ -128,12 +137,13 @@ exactly that kind of extension, so the second automatic path is URL fetch.
   thermal state after 10 minutes of continuous speech.
 - Any crash logs or on-screen error text.
 
-## 7-day refresh with SideStore (optional but recommended)
+## 7-day refresh with SideStore (optional, cable-free)
 
-SideStore installs and refreshes apps using your free Apple ID without a
-computer after setup. It needs a one-time install from the PC (iLoader/AltServer
-flow), the **LocalDevVPN** app from the App Store, and Developer Mode. Once set
-up:
+Sideloadly on the PC is what refreshes the app today (see below). SideStore is the
+alternative that needs no computer after setup: it installs and refreshes apps
+using your free Apple ID on the phone itself. It needs a one-time install from the
+PC (iLoader/AltServer flow), the **LocalDevVPN** app from the App Store, and
+Developer Mode. Once set up:
 
 1. Connect to Wi-Fi and LocalDevVPN.
 2. Open SideStore → **My Apps** → tap the days counter next to ReadAloud →
@@ -143,6 +153,37 @@ up:
 A Shortcuts automation can do this weekly. Free accounts allow 3 installed apps
 (including SideStore) and hold 10 App IDs at a time; this project uses 2 App IDs
 (app + Safari extension).
+
+### 7-day refresh with Sideloadly on Windows (what is set up now)
+
+Sideloadly's daemon refreshes sideloaded apps on its own, but only while it is
+running and only while the iPhone is reachable over USB. It cannot tell you that
+it never got the chance, so `tools/refresh-watch.ps1` covers that gap:
+
+- The daemon auto-starts at login (HKCU `Run` key, `Sideloadly Daemon`).
+- A scheduled task, **ReadAloud Refresh Watch**, runs the script at 08:00 and
+  20:00 daily and also after a missed run (`StartWhenAvailable`).
+- The script restarts the daemon if it died, reads the real profile expiry from
+  `%LOCALAPPDATA%\Sideloadly\account-appids.json`, and shows a Windows toast at
+  72h, 24h, and after expiry — at most one per day per level.
+- Every run is appended to `%LOCALAPPDATA%\ReadAloud\refresh-watch.log`, and a
+  refresh is logged as `Refresh confirmed` when the expiry moves forward.
+
+Check status by hand at any time:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/refresh-watch.ps1
+```
+
+Remove the routine with:
+
+```powershell
+Unregister-ScheduledTask -TaskName "ReadAloud Refresh Watch" -Confirm:$false
+```
+
+The practical rule is unchanged: **plug the phone in before the deadline.** The
+task only makes a missed deadline loud instead of silent. Enabling iTunes
+"Sync with this iPhone over Wi-Fi" lets the daemon refresh without the cable.
 
 ## Project notes
 
