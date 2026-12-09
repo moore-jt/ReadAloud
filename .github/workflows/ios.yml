@@ -1,0 +1,112 @@
+name: iOS unsigned IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Select Xcode
+        run: |
+          if [ -d /Applications/Xcode_26.6.app ]; then
+            sudo xcode-select -s /Applications/Xcode_26.6.app
+          fi
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Install XcodeGen
+        run: |
+          export HOMEBREW_NO_AUTO_UPDATE=1
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          xcodegen --version
+
+      - name: Install Metal toolchain for Kokoro/MLX
+        run: |
+          xcodebuild -downloadComponent MetalToolchain \
+            || echo "MetalToolchain download failed; continuing so the build log shows the real error."
+
+      - name: Cache Swift packages
+        uses: actions/cache@v4
+        with:
+          path: build/SourcePackages
+          key: spm-${{ runner.os }}-${{ hashFiles('project.yml') }}
+          restore-keys: |
+            spm-${{ runner.os }}-
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Resolve Swift packages
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild -resolvePackageDependencies \
+            -project ReadAloud.xcodeproj \
+            -scheme ReadAloud \
+            -clonedSourcePackagesDirPath build/SourcePackages
+
+      - name: Build unsigned app
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project ReadAloud.xcodeproj \
+            -scheme ReadAloud \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            -clonedSourcePackagesDirPath build/SourcePackages \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee xcodebuild.log
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          APP="build/Build/Products/Release-iphoneos/ReadAloud.app"
+          test -d "$APP"
+          rm -rf Payload ReadAloud-unsigned.ipa
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          EXT="Payload/ReadAloud.app/PlugIns/SafariExtension.appex"
+          test -d "$EXT"
+          # If XcodeGen copied the web assets as a folder, flatten them to the
+          # appex root, where Safari expects manifest.json.
+          if [ -d "$EXT/Resources" ]; then
+            cp -R "$EXT/Resources/." "$EXT/"
+            rm -rf "$EXT/Resources"
+          fi
+          test -f "$EXT/manifest.json"
+          zip -qr ReadAloud-unsigned.ipa Payload
+          ls -lh ReadAloud-unsigned.ipa
+          find Payload/ReadAloud.app/PlugIns -maxdepth 2 -print
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: ReadAloud-unsigned-ipa
+          path: ReadAloud-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-log
+          path: xcodebuild.log
+          if-no-files-found: warn
+          retention-days: 14

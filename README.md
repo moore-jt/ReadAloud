@@ -1,0 +1,174 @@
+# ReadAloud — Phase 0
+
+Minimal on-device TTS reader for iPhone, built to prove four things before the
+real app exists:
+
+1. A GitHub Actions macOS runner can build this project unsigned, with the
+   Kokoro package and the Safari extension embedded.
+2. A free Apple ID can install that IPA with Sideloadly and later refresh it
+   with SideStore.
+3. The Safari extension can extract an article with Readability and hand it to
+   the app — first through a shared App Group, with a URL-fetch fallback and manual paste.
+4. Kokoro-82M can synthesize and stream speech on the phone.
+
+There is intentionally **no Share Extension and no Chatterbox Nano** in Phase 0.
+
+## What is in the scaffold
+
+- `project.yml` — XcodeGen spec; the Xcode project is generated, never committed.
+- `Sources/App` — SwiftUI app, Kokoro loading, streaming playback, import routing.
+- `Sources/Core` — shared payload and App Group resolution (`ALTAppGroups` aware).
+- `Extensions/Safari` — native message handler plus the web extension resources.
+- `Config` — entitlements for the app and the Safari extension.
+- `.github/workflows/ios.yml` — unsigned IPA build.
+- Kokoro is pinned to commit `6b3bbac077831ff7d4dd68a472c05dd2653237f7`
+  (product `KokoroTTS`, iOS 18+).
+
+## What you need to build and sideload it
+
+- A **GitHub account** and a repo you can push this folder to. A **public** repo
+  is recommended: macOS runner minutes are free there (private repos get 2,000
+  minutes/month, and macOS counts 10×).
+- A **Windows PC with iTunes** installed, a USB cable, and your iPhone.
+  Sideloadly runs on Windows; SideStore needs the PC only once for setup.
+- Your **free Apple ID**. Do not share the password here — Sideloadly asks for
+  it locally. You will also enable **Developer Mode** and trust your developer
+  certificate on the phone.
+- No Mac and no $99 account required.
+
+## 1. Build the IPA
+
+If this folder is already a git repository, skip `git init` and just add your
+GitHub remote. Otherwise:
+
+```bash
+git init
+git add .
+git commit -m "Phase 0 scaffold"
+git branch -M main
+git remote add origin https://github.com/<you>/<repo>.git
+git push -u origin main
+```
+
+Then open **Actions → iOS unsigned IPA → Run workflow** (it also runs on every
+push to `main`). When it finishes, download the **ReadAloud-unsigned-ipa**
+artifact and unzip it. You should have `ReadAloud-unsigned.ipa`.
+
+If the workflow fails, download the **xcodebuild-log** artifact and send me the
+first error, not the whole log.
+
+## 2. Install with Sideloadly
+
+1. Install iTunes and Sideloadly on the Windows PC.
+2. Connect the iPhone and trust the computer.
+3. Drag `ReadAloud-unsigned.ipa` into Sideloadly.
+4. Enter your Apple ID when asked. Use the same Apple ID every time.
+5. Start. If iOS blocks the app, go to **Settings → General → VPN & Device
+   Management**, trust your developer certificate, then enable **Developer
+   Mode** under **Settings → Privacy & Security** and restart.
+6. Launch ReadAloud once.
+
+The free signature lasts **7 days**. Sideloadly can re-install weekly; SideStore
+can refresh on-device over Wi-Fi (see below).
+
+### If the install fails on the bundle ID
+
+`com.readaloud.app` may already be taken. Change these consistently:
+
+- `PRODUCT_BUNDLE_IDENTIFIER` for both targets in `project.yml`
+- `CFBundleURLName` in `project.yml`
+- the App Group in both `Config/*.entitlements`
+- `SharedContainer.fallbackGroupID` in `Sources/Core/SharedContainer.swift`
+
+Then commit, let CI rebuild, and reinstall with the same Apple ID.
+
+If signing specifically rejects the **App Group entitlement**, remove the
+`entitlements:` lines from both targets in `project.yml`, rebuild, and use the
+URL-fetch fallback plus manual paste. The app and extension still work; only
+the preferred handoff is lost.
+
+## 3. Enable the Safari extension
+
+1. **Settings → Apps → Safari → Extensions → ReadAloud** and turn it on.
+2. In Safari, open an article and tap the **ReadAloud** button in the toolbar
+   (it may be under the **Aa** menu → **Manage Extensions**).
+3. Allow the extension access to the website when Safari asks.
+4. Reload the page once after installing, so the content script is injected.
+
+## 4. Run the Phase 0 test
+
+1. Launch ReadAloud → **Load Kokoro voice**. The first run downloads about
+   210 MB from Hugging Face and then compiles/warms the Core ML models. Keep the
+   app open; this can take a few minutes on first run.
+2. Tap **Speak test sentence**. You should hear Kokoro within roughly a second
+   of tapping after warmup.
+3. Open an article in Safari → tap the ReadAloud toolbar button.
+4. The app should open and show one of:
+   - **App Group handoff** — the preferred path.
+   - **URL fetch** — the fallback when free signing strips/renames the App
+     Group. The extension asked the app to fetch and extract the public page
+     itself. Logged-in and paywalled pages will fail here.
+5. Tap **Speak imported article**.
+
+If both automatic handoffs fail, use **Paste text from clipboard** in the app:
+copy the article text in Safari, return to ReadAloud, and tap that button. The
+system may ask for paste permission.
+
+Why not a pasteboard handoff? `UIPasteboard.general` cannot be written from a
+UI-less app extension; the write silently fails. The Safari native handler is
+exactly that kind of extension, so the second automatic path is URL fetch.
+
+## What to report back
+
+- Did CI build succeed? If not, the first error from `xcodebuild.log`.
+- Did Sideloadly install and did the app launch?
+- Did the Safari extension appear in Settings, and which handoff label did the
+  app show: **App Group**, **URL fetch**, or manual paste?
+- Time from tapping **Speak test sentence** to first audio, and the phone's
+  thermal state after 10 minutes of continuous speech.
+- Any crash logs or on-screen error text.
+
+## 7-day refresh with SideStore (optional but recommended)
+
+SideStore installs and refreshes apps using your free Apple ID without a
+computer after setup. It needs a one-time install from the PC (iLoader/AltServer
+flow), the **LocalDevVPN** app from the App Store, and Developer Mode. Once set
+up:
+
+1. Connect to Wi-Fi and LocalDevVPN.
+2. Open SideStore → **My Apps** → tap the days counter next to ReadAloud →
+   **Refresh**.
+3. Keep the same bundle ID and Apple ID so the library survives.
+
+A Shortcuts automation can do this weekly. Free accounts allow 3 installed apps
+(including SideStore) and hold 10 App IDs at a time; this project uses 2 App IDs
+(app + Safari extension).
+
+## Project notes
+
+- The app group is resolved at runtime from `ALTAppGroups` first, then
+  `ReadAloudAppGroup`, then `group.com.readaloud.app`. Free re-signing tools
+  write `ALTAppGroups` when they rename the group.
+- The extension's content script cannot send native messages directly on iOS;
+  it messages the background service worker, which calls
+  `runtime.sendNativeMessage`.
+- Playback uses the Kokoro package's `StreamingSpeechPlayer`, which splits text
+  into ~160-character segments, keeps at most two segments scheduled, and plays
+  gaplessly through `AVAudioEngine`.
+- `UIBackgroundModes: audio` is set. Phase 0 does not yet publish Now Playing
+  metadata or handle remote commands; that is Phase 1.
+- Model files are cached in Application Support and excluded from backup.
+- No secrets belong in this repo. Never commit an Apple ID password, app-specific
+  password, or API key.
+
+## Local build (only if you later borrow a Mac)
+
+```bash
+brew install xcodegen
+xcodegen generate
+open ReadAloud.xcodeproj
+```
+
+Set your team in the target signing settings, choose your iPhone, and run. The
+first build resolves the pinned Kokoro package and may ask to download the Metal
+toolchain (`xcodebuild -downloadComponent MetalToolchain`).

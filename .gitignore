@@ -1,0 +1,11 @@
+.DS_Store
+build/
+DerivedData/
+Payload/
+*.ipa
+*.log
+*.xcuserstate
+xcuserdata/
+ReadAloud.xcodeproj/
+Config/App-Info.plist
+Config/Safari-Info.plist

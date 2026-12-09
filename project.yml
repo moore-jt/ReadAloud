@@ -1,0 +1,102 @@
+name: ReadAloud
+options:
+  bundleIdPrefix: com.readaloud
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+settings:
+  base:
+    IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+    SWIFT_VERSION: "5.0"
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: ""
+    CLANG_ENABLE_MODULES: YES
+
+packages:
+  KokoroTTS:
+    url: https://github.com/mattmireles/kokoro-coreml.git
+    revision: 6b3bbac077831ff7d4dd68a472c05dd2653237f7
+
+targets:
+  ReadAloud:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources/App
+      - path: Sources/Core
+    dependencies:
+      - target: SafariExtension
+        embed: true
+      - package: KokoroTTS
+        product: KokoroTTS
+    info:
+      path: Config/App-Info.plist
+      properties:
+        CFBundleDisplayName: ReadAloud
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UIBackgroundModes:
+          - audio
+        UIRequiredDeviceCapabilities:
+          - arm64
+        CFBundleURLTypes:
+          - CFBundleTypeRole: Viewer
+            CFBundleURLName: com.readaloud.app
+            CFBundleURLSchemes:
+              - readaloud
+    entitlements:
+      path: Config/ReadAloud.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.readaloud.app
+        PRODUCT_NAME: ReadAloud
+        TARGETED_DEVICE_FAMILY: "1"
+        SUPPORTS_MACCATALYST: "NO"
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+
+  SafariExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Sources/Core
+      - path: Extensions/Safari
+        excludes:
+          - Resources
+      - path: Extensions/Safari/Resources
+        buildPhase: resources
+    info:
+      path: Config/Safari-Info.plist
+      properties:
+        CFBundleDisplayName: ReadAloud
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.Safari.web-extension
+          NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).SafariWebExtensionHandler"
+    entitlements:
+      path: Config/SafariExtension.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.readaloud.app.SafariExtension
+        PRODUCT_NAME: SafariExtension
+        SKIP_INSTALL: "YES"
+        APPLICATION_EXTENSION_API_ONLY: "YES"
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+
+schemes:
+  ReadAloud:
+    build:
+      targets:
+        ReadAloud: all
+        SafariExtension: all
+    run:
+      config: Debug
+    archive:
+      config: Release

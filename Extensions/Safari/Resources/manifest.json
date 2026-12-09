@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "ReadAloud",
+  "version": "0.1.0",
+  "description": "Send the current Safari article to ReadAloud for on-device speech.",
+  "permissions": [
+    "activeTab",
+    "tabs",
+    "scripting",
+    "nativeMessaging"
+  ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Read with ReadAloud"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "Readability.js",
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}
