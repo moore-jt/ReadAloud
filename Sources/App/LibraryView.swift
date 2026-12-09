@@ -16,7 +16,7 @@ struct LibraryView: View {
                 voiceRow
             }
 
-            Section("Library") {
+            Section {
                 if library.articles.isEmpty {
                     Text("No articles yet. Tap + to import a PDF, a Word .docx or pasted text. Articles sent from Safari land here automatically.")
                         .font(.footnote)
@@ -29,6 +29,8 @@ struct LibraryView: View {
                     }
                     .onDelete(perform: library.delete)
                 }
+            } header: {
+                Text("Library")
             } footer: {
                 Text(speech.handoffDescription)
             }
