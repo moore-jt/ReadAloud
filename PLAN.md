@@ -106,6 +106,12 @@ Voice picker, speed, background audio and lock-screen controls, optional Chatter
   the reader. PDF uses PDFKit. `.docx` is unpacked by a small built-in ZIP reader on
   top of the Compression framework and read with XMLParser. Old `.doc`, `.rtf` and
   password-protected files are refused with a message.
-- **Not verified.** There is no Mac here, so none of Phase 1 has been compiled yet;
-  the next push is the first real build. The riskiest pieces are the ZIP reader and
-  the `.idle`-driven auto-advance. Check the CI log first, then those two on the phone.
+- **Build.** Green. Version 0.2.0 first compiled on CI run `48428351460`; the
+  `ReadAloud-unsigned-ipa` artifact (about 14 MB) and `xcodebuild-log` are attached
+  and unexpired. Two compile errors were fixed on the way there: an invalid
+  `Section` initializer in `LibraryView` and an overlapping access on the output
+  buffer in `ZipArchive`.
+- **Not verified on the phone.** Highlighting, auto-advance, resume position, PDF
+  import and the `.docx` ZIP reader have only been compiled, never run. Sideload
+  0.2.0 over the existing install (same Apple ID and bundle ID keeps the library)
+  and check those first, then the thermal/battery numbers from Phase 0.

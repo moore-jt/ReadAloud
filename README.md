@@ -20,10 +20,13 @@ Phase 0 built and installed on the iPhone on 2026-12-09. GitHub Actions run
 `com.readaloud.app.7XK48W3HNR` (team `7XK48W3HNR`) and the profile expires
 **2026-12-16 12:25 local**.
 
-The Phase 1 reading code (version 0.2.0) has **not been built yet** — there is no
-Mac in this setup, so the next Actions run is its first compile. The Safari
-handoff, Kokoro playback quality and the thermal/battery numbers are still
-unmeasured — see [What to report back](#what-to-report-back).
+The Phase 1 reading code (version 0.2.0) compiles: Actions run `48428351460`
+produced `ReadAloud-unsigned-ipa` (about 14 MB), so the next step is to sideload
+it over the existing install. Nothing in Phase 1 has run on the phone yet —
+highlighting, auto-advance, resume, PDF and `.docx` import are compiled but
+unverified, and the Safari handoff, Kokoro playback quality and the
+thermal/battery numbers still need measuring — see
+[What to report back](#what-to-report-back).
 
 ## What is in the scaffold
 
