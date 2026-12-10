@@ -3,50 +3,62 @@
 A personal iOS reader. It reads Safari articles, PDFs, Word documents, Google Docs
 and DRM-free books aloud with a good local voice. All speech runs on the iPhone.
 
-- Device: iPhone 15 Pro Max, iOS 26.
+- Device: iPhone 15 Pro Max, iOS 27.2.1.
 - No Mac. Builds run on GitHub Actions; installs use Sideloadly on Windows.
 - Free Apple ID first. The paid account is an upgrade, not a requirement.
 - No home server in this version.
 
 ## Next step
 
-Build `feature/0.5.0` and test it on the phone (iOS 27.2.1). The likeliest build
-failure is the "MLX is linked twice" check in `ios.yml`, because `mlx-swift-lm` uses
-MLX too. Fallback: run the cleanup model with llama.cpp (agree with the user first).
+**Waiting on the user:** may we push `feature/0.5.0` and run the build again? Then:
 
-### Background playback
+```
+git push
+gh workflow run ios.yml --ref feature/0.5.0
+```
+
+If it passes, download the `ReadAloud-unsigned-ipa` artifact into `dist/0.5.0/`.
+
+### State on 2026-12-09
+
+- `main` = `a3ae8a2`, version 0.4.2, pushed, builds. It is what works on the phone
+  (iOS 27.2.1) with the screen on.
+- `feature/0.5.0` holds everything new: speed slider, saved audio, text cleanup,
+  play-from-rendered-audio, and the locked-phone fix. **Never built successfully,
+  nothing in it has run on the phone.**
+- First build (run `48486316163`, commit `831108e`) failed on one error: Xcode 26.6
+  cannot compile mlx-swift-lm's `#huggingFaceLoadModelContainer` macro. Commit
+  `d563f45` (local, not pushed) writes the code out in `Sources/App/HubModelLoader.swift`
+  and pins `swift-huggingface` 0.13.0 and `swift-transformers` 1.4.0.
+- Not reached yet by any build: linking, and the "MLX is linked twice" check in
+  `ios.yml` (`mlx-swift-lm` uses MLX too).
+- If the cleanup code breaks the build again, offer to ship 0.5.0 without cleanup so
+  the locked-phone fix can be tested. A llama.cpp fallback needs the user's OK first.
+
+### Test on the phone
+
+1. Press Play on a short article and lock the phone while it says "Preparing audio".
+   It must not crash; preparation pauses until unlock.
+2. Once playing, lock the phone and let it run to the end.
+3. Speed slider, Share audio file, Delete saved audio (needed to re-render after a
+   voice change), Clean up text (880 MB download first; keep the app on screen).
+
+Untested risks: the cleanup model may prefix its output ("Here is the repaired
+text:"); locking during cleanup may crash (it uses the GPU); AAC bitrate unverified.
+
+### Crash history
 
 - **0.4.1 crashed on Play.** MLXNN's `gelu` is a compiled function, and MLX on iOS
   cannot run those on the CPU. Fixed in 0.4.2 with `compile(enable: false)`.
-- **0.4.2** plays with the screen on, but crashes after a couple of sentences with the
-  phone locked. Crash log: MLX's Metal completion handler aborts in the background;
-  the network's graph still had GPU work, most likely from weights built in
-  `KokoroTTS.load`'s detached task, which a scoped CPU setting does not reach.
-  Fixed in 0.5.0 with `Device.setDefault(device: .cpu)` at launch. Not yet tested.
-- **Workaround in 0.5.0.** Play renders the whole article to audio first, then plays the
-  file; the voice model does not run while locked. Rendering pauses off screen.
+- **0.4.2 crashes with the phone locked.** Kokoro builds its pronunciation network in
+  `KokoroTTS.load`'s detached task, which a scoped CPU setting does not reach, so GPU
+  work ran in the background. Fix in 0.5.0: `Device.setDefault(device: .cpu)` at
+  launch (cleanup opts back into the GPU). Also, 0.5.0 plays from a rendered file, so
+  the voice model is idle while locked.
+- Crash logs: Settings → Privacy & Security → Analytics & Improvements → Analytics
+  Data. `ReadAloud-*.ips` is a crash; `JetsamEvent-*.ips` is a memory kill.
 
-Earlier history, as of 2026-12-09:
-
-- **Symptom (0.4.0 on the phone).** With the phone locked, speech plays 3–4 sentences
-  and the app crashes. Before 0.4.0 it stopped immediately. Safari handoff and in-app
-  web pages work.
-- **Likely cause, not confirmed by a crash log.** MisakiSwift (the phonemizer inside
-  KokoroTTS) runs an MLX network for words missing from its dictionary. MLX defaults
-  to the GPU, which iOS rejects in the background. No other explicit GPU use was found
-  in that network, and the Core ML stages are already off the GPU.
-- **Fix (0.4.1, committed, not pushed).** `Sources/App/MLXOnCPU.swift` wraps synthesis
-  and prewarm in `Device.withDefaultDevice(.cpu)`; `project.yml` adds `mlx-swift`
-  0.31.4 as a direct dependency.
-- **Push only when the user says so.** Pushing `main` starts a billed CI run.
-- **Open risk.** In the 0.4.0 IPA, MLX is statically inside `MisakiSwift.framework`.
-  If the new dependency links a second copy into the app, the CPU setting does
-  nothing; `ios.yml` now fails the build in that case. If it fails, try removing the
-  `mlx-swift` package and dependency from `project.yml` while keeping `import MLX`
-  (untested), and let the same check judge it.
-- **If it still crashes after 0.4.1.** Get the log from the phone: Settings → Privacy &
-  Security → Analytics & Improvements → Analytics Data. `ReadAloud-*.ips` gives the
-  crashed thread; `JetsamEvent-*.ips` means a memory kill, a different problem.
+**Push only when the user says so.** Pushing `main` starts a billed CI run.
 
 ## Voice
 
@@ -181,7 +193,7 @@ Optional Chatterbox Nano. (The speed slider landed early in 0.5.0.)
   (`BrowserPage.swift`).
 - **Background audio.** Partly fixed: the audio engine stays running between sentences
   (`KeepAliveSpeechSink`) and lock screen controls were added, but it still crashes
-  after a few sentences. See [Next step](#next-step).
+  after a few sentences. See [Next step](#next-step) for the 0.5.0 fix.
 - **By design.** Force-quitting the app, or leaving the reader for the library, stops
   playback.
 

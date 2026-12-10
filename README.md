@@ -16,9 +16,8 @@ Share Extension and Chatterbox Nano.
 
 ## Status
 
-**0.5.0 is not built yet.** 0.4.2 plays with the screen on but still crashes after a
+**0.5.0 has not built successfully yet** (see [PLAN.md](PLAN.md#next-step)). 0.4.2 plays with the screen on but still crashes after a
 few sentences with the phone locked, so 0.5.0 plays articles from a saved audio file.
-See [PLAN.md → Next step](PLAN.md#next-step).
 
 New in 0.5.0:
 
@@ -32,8 +31,8 @@ New in 0.5.0:
 0.4.0 (commit `4a1198a`, Actions run `48447034316`) built and runs on the iPhone:
 
 - Works: the Safari extension handoff, and **+ → Open web page**.
-- Broken: background playback now lasts 3–4 sentences with the phone locked, then
-  the app crashes. 0.4.1 targets this.
+- Broken: background playback lasts 3–4 sentences with the phone locked, then
+  the app crashes. 0.5.0 targets this.
 
 Features: playback with lock screen controls; a Safari popup with an **Open in
 ReadAloud** button; **+ → Open web page** to browse inside the app; **Text** and
