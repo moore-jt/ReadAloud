@@ -111,6 +111,13 @@ jobs:
             rm -rf "$EXT/Resources"
           fi
           test -f "$EXT/manifest.json"
+          # The app keeps MLX off the GPU by setting a default inside MLX. A
+          # second copy of MLX in the app binary would make that a silent no-op.
+          ls Payload/ReadAloud.app/Frameworks
+          if grep -q mlx_default_gpu_stream_new Payload/ReadAloud.app/ReadAloud; then
+            echo "MLX is linked twice: once in the app and once in MisakiSwift." >&2
+            exit 1
+          fi
           du -sh "$APP"
           zip -qr ReadAloud-unsigned.ipa Payload
           ls -lh ReadAloud-unsigned.ipa

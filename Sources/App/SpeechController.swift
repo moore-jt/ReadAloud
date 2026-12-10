@@ -135,7 +135,9 @@ final class SpeechController: ObservableObject {
                 let loaded = try await KokoroTTS.load(resources: resources, computePolicy: noGPU)
                 let selection = voiceSelection
                 let streamer = StreamingSpeechPlayer(synthesize: { text in
-                    try await loaded.synthesize(text, voice: selection.current)
+                    try await runningMLXOnCPU {
+                        try await loaded.synthesize(text, voice: selection.current)
+                    }
                 }, sink: sink)
 
                 streamer.$state
@@ -149,7 +151,11 @@ final class SpeechController: ObservableObject {
 
                 modelState = .loading("Warming up the Neural Engine")
                 detail = "Running a representative paragraph so the first article sentence is not delayed."
-                try await loaded.prewarm(text: Self.warmupText, voice: selectedVoice.id)
+                let warmupText = Self.warmupText
+                let warmupVoice = selectedVoice.id
+                try await runningMLXOnCPU {
+                    try await loaded.prewarm(text: warmupText, voice: warmupVoice)
+                }
 
                 modelState = .ready
                 detail = "Voice ready: \(selectedVoice.name). Kokoro-82M is running entirely on this iPhone."

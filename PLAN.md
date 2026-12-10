@@ -8,6 +8,30 @@ and DRM-free books aloud with a good local voice. All speech runs on the iPhone.
 - Free Apple ID first. The paid account is an upgrade, not a requirement.
 - No home server in this version.
 
+## Next step
+
+Fix background playback. State as of 2026-12-09:
+
+- **Symptom (0.4.0 on the phone).** With the phone locked, speech plays 3–4 sentences
+  and the app crashes. Before 0.4.0 it stopped immediately. Safari handoff and in-app
+  web pages work.
+- **Likely cause, not confirmed by a crash log.** MisakiSwift (the phonemizer inside
+  KokoroTTS) runs an MLX network for words missing from its dictionary. MLX defaults
+  to the GPU, which iOS rejects in the background. No other explicit GPU use was found
+  in that network, and the Core ML stages are already off the GPU.
+- **Fix (0.4.1, committed, not pushed).** `Sources/App/MLXOnCPU.swift` wraps synthesis
+  and prewarm in `Device.withDefaultDevice(.cpu)`; `project.yml` adds `mlx-swift`
+  0.31.4 as a direct dependency.
+- **Push only when the user says so.** Pushing `main` starts a billed CI run.
+- **Open risk.** In the 0.4.0 IPA, MLX is statically inside `MisakiSwift.framework`.
+  If the new dependency links a second copy into the app, the CPU setting does
+  nothing; `ios.yml` now fails the build in that case. If it fails, try removing the
+  `mlx-swift` package and dependency from `project.yml` while keeping `import MLX`
+  (untested), and let the same check judge it.
+- **If it still crashes after 0.4.1.** Get the log from the phone: Settings → Privacy &
+  Security → Analytics & Improvements → Analytics Data. `ReadAloud-*.ips` gives the
+  crashed thread; `JetsamEvent-*.ips` means a memory kill, a different problem.
+
 ## Voice
 
 - Model: Kokoro-82M, converted to Core ML, used through the `KokoroTTS` Swift package,
@@ -23,7 +47,8 @@ and DRM-free books aloud with a good local voice. All speech runs on the iPhone.
   phonemizers.
 - Core ML compiles the bundled packages on first load into
   `Application Support/KokoroCompiledModels`, excluded from backup.
-- The package falls back to its neural engine path when background Metal is not available.
+- iOS rejects GPU work in the background, so the app turns off the package's Metal
+  "hybrid" generator and requests CPU / Neural Engine for every Core ML stage.
 - Fallback voice: Apple `AVSpeechSynthesizer`.
 - Deferred: Chatterbox Nano as a second voice.
 
@@ -31,9 +56,10 @@ and DRM-free books aloud with a good local voice. All speech runs on the iPhone.
 
 1. The Safari web extension runs Mozilla Readability 0.6.0 on the page, or on a
    selection of 200 characters or more.
-2. The background script sends the text to the native handler.
-3. The handler writes a payload to the App Group, then opens
-   `readaloud://import/<token>?url=<page url>`.
+2. The toolbar popup (`popup.js`) sends the text to the native handler.
+3. The handler writes a payload to the App Group and returns
+   `readaloud://import/<token>?url=<page url>`; the popup shows it as an
+   **Open in ReadAloud** link, because the handler cannot open the app itself.
 4. If the App Group write or read fails, the app fetches the page URL itself
    (public http/https pages only).
 5. Last fallback: the user pastes the text into the app.
@@ -132,21 +158,20 @@ Speed, optional Chatterbox Nano.
 
 ## Where 0.4.0 stands (debugging pass)
 
-- **Background audio.** The GPU generator is switched off and the audio engine stays
-  running between sentences; lock screen play, pause and skip added.
-- **Safari.** The native handler's `context.open` is replaced by a popup with a
-  `readaloud://` link. The background script is gone.
-- **In-app web.** **+ → Open web page**, with Text/Original views in the reader.
-- **Unverified.** Not compiled or run on the phone. Check: five or more sentences
-  with the screen locked, the popup link opening the app, and a typed URL.
+- **Build.** Green, run `48447034316`, installed on the iPhone.
+- **Safari.** Works. A popup with a `readaloud://` link replaced the handler's
+  `context.open`; the background script is gone.
+- **In-app web.** Works. **+ → Open web page**, with Text/Original views in the reader
+  (`BrowserPage.swift`).
+- **Background audio.** Partly fixed: the audio engine stays running between sentences
+  (`KeepAliveSpeechSink`) and lock screen controls were added, but it still crashes
+  after a few sentences. See [Next step](#next-step).
+- **By design.** Force-quitting the app, or leaving the reader for the library, stops
+  playback.
 
 ## Where 0.3.0 stands (voice switching)
 
-- **Committed, never compiled.** Commit `854a060` on `main` carries the picker, the
-  bundled-runtime loader, both workflows and these docs. No Swift toolchain exists
-  on the Windows machine, so nothing in 0.3.0 has been built or run. Order: run
-  `kokoro-bundle.yml`, confirm the `kokoro-bundle-6b3bbac-15s-28v` release exists,
-  then let `ios.yml` build.
+- **Built.** The bundle release and the app build both succeeded (run `48440698978`).
 - **Facts checked against the package.** Pinned commit `6b3bbac` is current `main`.
   `sdk/full/KokoroRuntimeManifest.json` lists 28 voices (11 af, 9 am, 4 bf, 4 bm),
   buckets 3/7/10/15/30, `supported_languages: ["en-US"]`; each voice `.bin` is
@@ -177,12 +202,3 @@ Speed, optional Chatterbox Nano.
   voice. The choice persists under `kokoro.voiceID` and falls back to `af_heart`.
 - **Cost.** The IPA goes from 14 MB to roughly 210 MB, re-uploaded on every 7-day
   sideload refresh. That is the price of no download and offline voices.
-- **Unverified.** The bundle build, the app build and voice switching have not run
-  yet. First check: does `kokoro-bundle.yml` produce a valid bundle, does `ios.yml`
-  find the release asset, and does a voice change on the phone land on the next
-  sentence.
-- **Open risk.** The bundle workflow's flags (`--sdk-profile custom`, `--sdk-voices`,
-  `--sdk-buckets 15`, `--compile-models 0`) come from the package's documented usage,
-  not from a run here. If the bundle step fails, read its log before touching app
-  code: the app only needs a folder containing `KokoroRuntimeManifest.json` and the
-  voices listed in it.

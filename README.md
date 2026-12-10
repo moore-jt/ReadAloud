@@ -1,10 +1,4 @@
-# ReadAloud — 0.4.0
-
-**0.4.0 (not yet built or tested on the phone):** playback continues with the
-screen locked, with lock screen controls; the Safari extension shows a popup with
-an **Open in ReadAloud** button; **+ → Open web page** browses inside the app, and
-articles with a web address switch between **Text** and **Original**.
-Check the extension scripts with `node tools/check-extension.js`.
+# ReadAloud — 0.4.1
 
 An on-device reader for iPhone. It reads Safari articles, PDFs, Word documents
 and pasted text aloud with Kokoro-82M, one sentence at a time, and keeps your
@@ -22,25 +16,20 @@ Share Extension, speed control and Chatterbox Nano.
 
 ## Status
 
-Phase 0 built and installed on the iPhone on 2026-12-09. GitHub Actions run
-`48379877932` produced the unsigned IPA; Sideloadly signed it as
-`com.readaloud.app.7XK48W3HNR` (team `7XK48W3HNR`) and the profile expires
-**2026-12-16 12:25 local**.
+**0.4.1 is committed locally, not pushed and never compiled.** See
+[PLAN.md → Next step](PLAN.md#next-step).
 
-The Phase 1 reading code (version 0.2.0) compiles: Actions run `48428351460`
-produced `ReadAloud-unsigned-ipa` (about 14 MB), so the next step is to sideload
-it over the existing install. Nothing in Phase 1 has run on the phone yet —
-highlighting, auto-advance, resume, PDF and `.docx` import are compiled but
-unverified, and the Safari handoff, Kokoro playback quality and the
-thermal/battery numbers still need measuring — see
-[What to report back](#what-to-report-back).
+0.4.0 (commit `4a1198a`, Actions run `48447034316`) built and runs on the iPhone:
 
-Version 0.3.0 (commit `854a060`, pushed to `main`) has **never compiled**: there is
-no Swift toolchain on the Windows machine, so CI is the first signal. It ships the
-Kokoro model inside the app (see [Voice](#voice)), so the IPA grows to roughly
-210 MB and the first launch no longer downloads anything. The iOS workflow stops
-at its fetch step until the voice bundle release exists, so build that first — see
-[1. Build the IPA](#1-build-the-ipa).
+- Works: the Safari extension handoff, and **+ → Open web page**.
+- Broken: background playback now lasts 3–4 sentences with the phone locked, then
+  the app crashes. 0.4.1 targets this.
+
+Features: playback with lock screen controls; a Safari popup with an **Open in
+ReadAloud** button; **+ → Open web page** to browse inside the app; **Text** and
+**Original** views for articles with a web address. Check the extension scripts
+with `node tools/check-extension.js`. There is no Swift toolchain on the Windows
+machine, so CI is the first compile signal.
 
 ## What is in the scaffold
 
@@ -266,7 +255,8 @@ task only makes a missed deadline loud instead of silent. Enabling iTunes
 - The reader saves the current sentence index. The library index is rewritten on
   every move; the article text never is.
 - Background playback needs three things: `UIBackgroundModes: audio`, no GPU work
-  (iOS rejects it in the background), and an audio engine that keeps running
+  (iOS rejects it in the background, so the voice model and MLX
+  pronunciation fallback both stay off it), and an audio engine that keeps running
   between sentences (`KeepAliveSpeechSink`). Speed control is Phase 2.
 - The Kokoro runtime bundle is a folder reference at
   `Sources/App/Resources/KokoroRuntime` and is not committed. CI downloads it from

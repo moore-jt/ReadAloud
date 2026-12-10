@@ -18,6 +18,11 @@ packages:
   KokoroTTS:
     url: https://github.com/mattmireles/kokoro-coreml.git
     revision: 6b3bbac077831ff7d4dd68a472c05dd2653237f7
+  # Already pulled in by KokoroTTS; listed so the app can keep it off the GPU.
+  # The version must match the one MisakiSwift pins.
+  mlx-swift:
+    url: https://github.com/ml-explore/mlx-swift
+    exactVersion: 0.31.4
 
 targets:
   ReadAloud:
@@ -45,12 +50,14 @@ targets:
         embed: true
       - package: KokoroTTS
         product: KokoroTTS
+      - package: mlx-swift
+        product: MLX
     info:
       path: Config/App-Info.plist
       properties:
         CFBundleDisplayName: ReadAloud
-        CFBundleShortVersionString: "0.4.0"
-        CFBundleVersion: "4"
+        CFBundleShortVersionString: "0.4.1"
+        CFBundleVersion: "5"
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
@@ -75,8 +82,8 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1"
         SUPPORTS_MACCATALYST: "NO"
-        MARKETING_VERSION: "0.4.0"
-        CURRENT_PROJECT_VERSION: "4"
+        MARKETING_VERSION: "0.4.1"
+        CURRENT_PROJECT_VERSION: "5"
 
   SafariExtension:
     type: app-extension
@@ -92,8 +99,8 @@ targets:
       path: Config/Safari-Info.plist
       properties:
         CFBundleDisplayName: ReadAloud
-        CFBundleShortVersionString: "0.4.0"
-        CFBundleVersion: "4"
+        CFBundleShortVersionString: "0.4.1"
+        CFBundleVersion: "5"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.Safari.web-extension
           NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).SafariWebExtensionHandler"
@@ -105,8 +112,8 @@ targets:
         PRODUCT_NAME: SafariExtension
         SKIP_INSTALL: "YES"
         APPLICATION_EXTENSION_API_ONLY: "YES"
-        MARKETING_VERSION: "0.4.0"
-        CURRENT_PROJECT_VERSION: "4"
+        MARKETING_VERSION: "0.4.1"
+        CURRENT_PROJECT_VERSION: "5"
 
 schemes:
   ReadAloud:
