@@ -1,10 +1,7 @@
 import Foundation
-import HuggingFace
 import MLX
-import MLXHuggingFace
 import MLXLLM
 import MLXLMCommon
-import Tokenizers
 import UIKit
 
 /// Rewrites a messy article with a small language model on the phone and saves
@@ -72,12 +69,15 @@ final class TextCleaner: ObservableObject {
         Memory.cacheLimit = 20 * 1024 * 1024
         // shortcut: the model sits in the system cache folder, which iOS may
         // empty when storage runs low; move it if re-downloads become a nuisance.
-        let model = try await #huggingFaceLoadModelContainer(
+        let showProgress: @Sendable (Progress) -> Void = { [weak self] progress in
+            let fraction = progress.fractionCompleted
+            Task { @MainActor [weak self] in self?.job?.progress = fraction }
+        }
+        let model = try await loadModelContainer(
+            from: HubDownloader(),
+            using: HubTokenizerLoader(),
             configuration: LLMRegistry.qwen2_5_1_5b,
-            progressHandler: { [weak self] progress in
-                let fraction = progress.fractionCompleted
-                Task { @MainActor in self?.job?.progress = fraction }
-            }
+            progressHandler: showProgress
         )
 
         let blocks = CleanupText.blocks(from: text)
