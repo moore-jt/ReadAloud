@@ -16,15 +16,16 @@ Share Extension and Chatterbox Nano.
 
 ## Status
 
-**0.5.0 is on the local branch `feature/0.5.0`, never compiled. 0.4.1 is pushed to
-`main` and not yet tested on the phone.** See [PLAN.md → Next step](PLAN.md#next-step).
+**0.5.0 is not built yet.** 0.4.2 plays with the screen on but still crashes after a
+few sentences with the phone locked, so 0.5.0 plays articles from a saved audio file.
+See [PLAN.md → Next step](PLAN.md#next-step).
 
 New in 0.5.0:
 
 - **Speed slider** in the reader, 0.5× to 2×, same pitch.
-- **⋯ → Save as audio** writes the article to an `.m4a` in the library. It then
-  plays without the voice model, and can be shared. The app must stay open while
-  it is being made.
+- **Play** first turns the whole article into an `.m4a` in the library, then plays
+  that file, so the voice model is not running when the phone is locked. The app
+  must stay on screen while the file is being made. The file can be shared.
 - **⋯ → Clean up text** repairs messy text with Qwen2.5-1.5B-Instruct (4-bit,
   Apache-2.0, 880 MB downloaded on first use) and saves a "(cleaned)" copy.
 

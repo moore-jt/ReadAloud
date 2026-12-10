@@ -10,14 +10,20 @@ and DRM-free books aloud with a good local voice. All speech runs on the iPhone.
 
 ## Next step
 
-1. Test the 0.4.1 build from `main` for the background crash.
-2. Then merge `feature/0.5.0` (speed slider, saved audio, text cleanup) and push. The
-   likeliest build failure is the "MLX is linked twice" check in `ios.yml`, because
-   `mlx-swift-lm` uses MLX too. Fallback: run the cleanup model with llama.cpp
-   (agree with the user first).
+Build `feature/0.5.0` and test it on the phone (iOS 27.2.1). The likeliest build
+failure is the "MLX is linked twice" check in `ios.yml`, because `mlx-swift-lm` uses
+MLX too. Fallback: run the cleanup model with llama.cpp (agree with the user first).
 
-### Background playback (0.4.1)
-State as of 2026-12-09:
+### Background playback
+
+- **0.4.1 crashed on Play.** MLXNN's `gelu` is a compiled function, and MLX on iOS
+  cannot run those on the CPU. Fixed in 0.4.2 with `compile(enable: false)`.
+- **0.4.2** plays with the screen on, but still crashes after a couple of sentences with
+  the phone locked. No crash log from 0.4.2 yet, so the cause is unknown.
+- **Workaround in 0.5.0.** Play renders the whole article to audio first, then plays the
+  file; the voice model does not run while locked. Rendering pauses off screen.
+
+Earlier history, as of 2026-12-09:
 
 - **Symptom (0.4.0 on the phone).** With the phone locked, speech plays 3–4 sentences
   and the app crashes. Before 0.4.0 it stopped immediately. Safari handoff and in-app

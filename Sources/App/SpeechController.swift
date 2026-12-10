@@ -185,6 +185,12 @@ final class SpeechController: ObservableObject {
                 let warmupVoice = selectedVoice.id
                 try await runningMLXOnCPU {
                     try await loaded.prewarm(text: warmupText, voice: warmupVoice)
+                    // A made-up word runs each accent's pronunciation network
+                    // now. Part of it is built on the GPU, which only works
+                    // while the app is on screen.
+                    for voice in [KokoroVoiceID.afHeart, KokoroVoiceID("bf_emma")] {
+                        _ = try await loaded.synthesize("Zorvexquill.", voice: voice)
+                    }
                 }
 
                 modelState = .ready
@@ -214,11 +220,10 @@ final class SpeechController: ObservableObject {
         hasFinished = false
     }
 
+    /// Plays the article's saved audio. Speaking live crashes the app once the
+    /// phone locks, so the reader makes the file first.
     func play() {
-        guard canPlay else {
-            detail = "Load the voice before playing."
-            return
-        }
+        guard filePlayer != nil else { return }
         guard !chunks.isEmpty else { return }
 
         if hasFinished || currentIndex >= chunks.count {
@@ -437,7 +442,11 @@ final class SpeechController: ObservableObject {
                     chunks,
                     to: temporary,
                     synthesize: { text in
-                        try await runningMLXOnCPU {
+                        // Running the voice off screen crashes the app, so wait.
+                        while await MainActor.run(body: { UIApplication.shared.applicationState }) != .active {
+                            try await Task.sleep(for: .seconds(1))
+                        }
+                        return try await runningMLXOnCPU {
                             try await tts.synthesize(text, voice: voice)
                         }
                     },

@@ -15,6 +15,7 @@ struct ReaderView: View {
     @State private var loadError: String?
     @State private var showVoice = false
     @State private var showOriginal = false
+    @State private var playWhenReady = false
     @StateObject private var page = BrowserPage()
 
     private var pageURL: URL? {
@@ -59,7 +60,12 @@ struct ReaderView: View {
             speech.pause()
         }
         .onChange(of: article?.audioStarts) { _, _ in
-            if !isLoading { useSavedAudio() }
+            guard !isLoading else { return }
+            useSavedAudio()
+            if playWhenReady, speech.filePlayer != nil {
+                playWhenReady = false
+                speech.play()
+            }
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -240,10 +246,11 @@ struct ReaderView: View {
             if let export = speech.export, export.articleID == articleID {
                 HStack {
                     ProgressView(value: export.progress) {
-                        Text("Saving audio… keep ReadAloud open")
+                        Text("Preparing audio… keep ReadAloud on screen")
                             .font(.footnote)
                     }
                     Button("Cancel") {
+                        playWhenReady = false
                         speech.cancelExport()
                     }
                     .font(.footnote)
@@ -289,12 +296,20 @@ struct ReaderView: View {
                 .accessibilityLabel("Previous sentence")
 
                 Button {
-                    speech.togglePlayback()
+                    if speech.filePlayer != nil {
+                        speech.togglePlayback()
+                    } else if let article {
+                        playWhenReady = true
+                        speech.exportAudio(article, chunks: chunks, into: library)
+                    }
                 } label: {
                     Image(systemName: speech.isPlaying ? "pause.circle.fill" : "play.circle.fill")
                         .font(.system(size: 48))
                 }
-                .disabled(!speech.canPlay || speech.articleID != articleID)
+                .disabled(
+                    !speech.canPlay || speech.articleID != articleID
+                        || (speech.filePlayer == nil && (speech.export != nil || cleaner.job != nil))
+                )
                 .accessibilityLabel(speech.isPlaying ? "Pause" : "Play")
 
                 Button {

@@ -78,7 +78,7 @@ targets:
       properties:
         CFBundleDisplayName: ReadAloud
         CFBundleShortVersionString: "0.5.0"
-        CFBundleVersion: "6"
+        CFBundleVersion: "7"
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
@@ -104,7 +104,7 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         SUPPORTS_MACCATALYST: "NO"
         MARKETING_VERSION: "0.5.0"
-        CURRENT_PROJECT_VERSION: "6"
+        CURRENT_PROJECT_VERSION: "7"
 
   SafariExtension:
     type: app-extension
@@ -121,7 +121,7 @@ targets:
       properties:
         CFBundleDisplayName: ReadAloud
         CFBundleShortVersionString: "0.5.0"
-        CFBundleVersion: "6"
+        CFBundleVersion: "7"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.Safari.web-extension
           NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).SafariWebExtensionHandler"
@@ -134,7 +134,7 @@ targets:
         SKIP_INSTALL: "YES"
         APPLICATION_EXTENSION_API_ONLY: "YES"
         MARKETING_VERSION: "0.5.0"
-        CURRENT_PROJECT_VERSION: "6"
+        CURRENT_PROJECT_VERSION: "7"
 
 schemes:
   ReadAloud:
