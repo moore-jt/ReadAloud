@@ -426,7 +426,8 @@ final class SpeechController: ObservableObject {
 
     func exportAudio(_ article: Article, chunks: [String], into library: LibraryStore) {
         guard let tts, isReady, export == nil, !chunks.isEmpty else { return }
-        pause()
+        // Saving some other article leaves the current one playing.
+        if articleID == article.id || isTestPlayback { pause() }
         readySentences = [:]
         export = Export(articleID: article.id, progress: 0)
         // iOS suspends the work if the screen locks.

@@ -3,32 +3,32 @@ import SwiftUI
 struct VoiceSettingsView: View {
     @EnvironmentObject private var speech: SpeechController
     @Environment(\.dismiss) private var dismiss
+    /// True as the reader's sheet, false as the Voice tab.
+    @Environment(\.isPresented) private var isPresented
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    voiceSection
-                    voicePicker
-                    testSection
-                    safariInstructions
-                }
-                .padding()
+            List {
+                voiceSection
+                voicePicker
+                safariInstructions
             }
             .navigationTitle("Voice")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarTitleDisplayMode(isPresented ? .inline : .large)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }
+                if isPresented {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Done") { dismiss() }
+                    }
                 }
             }
         }
     }
 
     private var voiceSection: some View {
-        GroupBox("Kokoro-82M") {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .firstTextBaseline) {
+        Section {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
                     Text(speech.modelState.label)
                         .font(.headline)
                     Spacer()
@@ -41,53 +41,46 @@ struct VoiceSettingsView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
+            }
 
+            if !speech.isReady {
                 Button {
                     speech.loadModel()
                 } label: {
-                    Label(
-                        speech.isReady ? "Voice ready" : "Load Kokoro voice",
-                        systemImage: "waveform"
-                    )
-                    .frame(maxWidth: .infinity)
+                    Label("Load Kokoro voice", systemImage: "waveform")
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(speech.isLoadingModel || speech.isReady)
+                .disabled(speech.isLoadingModel)
+            }
 
-                if speech.isPlaying {
-                    Button(role: .destructive) {
-                        speech.pause()
-                    } label: {
-                        Label("Stop speaking", systemImage: "stop.fill")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
+            Button {
+                speech.playTestSentence()
+            } label: {
+                Label("Speak test sentence", systemImage: "speaker.wave.2.fill")
+            }
+            .disabled(!speech.isReady)
+
+            if speech.isPlaying {
+                Button(role: .destructive) {
+                    speech.pause()
+                } label: {
+                    Label("Stop speaking", systemImage: "stop.fill")
                 }
             }
-            .padding(.top, 4)
+        } header: {
+            Text("Kokoro-82M")
+        } footer: {
+            Text("Kokoro ships 28 English voices. A switch takes effect on the next sentence.")
         }
     }
 
+    @ViewBuilder
     private var voicePicker: some View {
-        GroupBox("Voice") {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Kokoro ships 28 English voices. A switch takes effect on the next sentence.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-
-                ForEach(KokoroVoice.sections) { section in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(section.title)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-
-                        ForEach(section.voices) { voice in
-                            voiceRow(voice)
-                        }
-                    }
+        ForEach(KokoroVoice.sections) { section in
+            Section(section.title) {
+                ForEach(section.voices) { voice in
+                    voiceRow(voice)
                 }
             }
-            .padding(.top, 4)
         }
     }
 
@@ -102,7 +95,7 @@ struct VoiceSettingsView: View {
         } label: {
             HStack(spacing: 8) {
                 Text(voice.name)
-                    .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                    .font(.body.weight(isSelected ? .semibold : .regular))
 
                 Spacer()
 
@@ -117,42 +110,18 @@ struct VoiceSettingsView: View {
                 }
             }
             .contentShape(Rectangle())
-            .padding(.vertical, 5)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(voice.name), \(voice.sectionTitle)")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    private var testSection: some View {
-        GroupBox("Quick test") {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Speaks a fixed sentence in \(speech.selectedVoice.name) to prove the voice works before debugging an import.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-
-                Button {
-                    speech.playTestSentence()
-                } label: {
-                    Label("Speak test sentence", systemImage: "speaker.wave.2.fill")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .disabled(!speech.isReady)
-            }
-            .padding(.top, 4)
-        }
-    }
-
     private var safariInstructions: some View {
-        GroupBox("Safari handoff") {
-            VStack(alignment: .leading, spacing: 8) {
-                instruction(1, "Enable ReadAloud in Settings → Apps → Safari → Extensions, and allow access to the website.")
-                instruction(2, "Open an article in Safari and tap ReadAloud in the toolbar's extensions menu.")
-                instruction(3, "Tap Open in ReadAloud. The article is saved in the library.")
-                instruction(4, "If Safari cannot hand it over, copy the link and use + → Open web page.")
-            }
-            .padding(.top, 4)
+        Section("Safari handoff") {
+            instruction(1, "Enable ReadAloud in Settings → Apps → Safari → Extensions, and allow access to the website.")
+            instruction(2, "Open an article in Safari and tap ReadAloud in the toolbar's extensions menu.")
+            instruction(3, "Tap Open in ReadAloud. The article is saved in the library.")
+            instruction(4, "If Safari cannot hand it over, copy the link and use + → Open web page in the Library.")
         }
     }
 

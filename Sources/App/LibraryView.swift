@@ -3,9 +3,9 @@ import SwiftUI
 struct LibraryView: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var speech: SpeechController
+    @EnvironmentObject private var cleaner: TextCleaner
 
     @Binding var path: [UUID]
-    @Binding var showVoice: Bool
 
     @State private var isImporting = false
     @State private var importError: String?
@@ -14,24 +14,35 @@ struct LibraryView: View {
     var body: some View {
         List {
             Section {
-                voiceRow
-            }
-
-            Section {
                 if library.articles.isEmpty {
-                    Text("No articles yet. Tap + to open a web page, or import a PDF, a Word .docx or pasted text. Articles sent from Safari land here automatically.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    ContentUnavailableView {
+                        Label("No articles yet", systemImage: "book")
+                    } description: {
+                        Text("Open a web page, import a PDF or Word file, or paste text. Articles sent from Safari land here automatically.")
+                    } actions: {
+                        Menu("Add article") { addActions }
+                            .buttonStyle(.borderedProminent)
+                            // White on the light accent, black on the dark one.
+                            .foregroundStyle(Color(.systemBackground))
+                    }
                 } else {
                     ForEach(library.articles) { article in
                         NavigationLink(value: article.id) {
                             row(article)
                         }
+                        .swipeActions(edge: .leading) {
+                            if article.audioStarts == nil {
+                                Button {
+                                    saveAudio(article)
+                                } label: {
+                                    Label("Save audio", systemImage: "square.and.arrow.down")
+                                }
+                                .tint(.accentColor)
+                            }
+                        }
                     }
-                    .onDelete(perform: library.delete)
+                    .onDelete(perform: delete)
                 }
-            } header: {
-                Text("Library")
             } footer: {
                 Text(speech.handoffDescription)
             }
@@ -45,36 +56,11 @@ struct LibraryView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("ReadAloud")
+        .navigationTitle("Library")
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button {
-                    showVoice = true
-                } label: {
-                    Image(systemName: speech.isReady ? "waveform.circle.fill" : "waveform")
-                }
-                .accessibilityLabel("Voice settings")
-            }
-
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button {
-                        isBrowsing = true
-                    } label: {
-                        Label("Open web page", systemImage: "globe")
-                    }
-
-                    Button {
-                        isImporting = true
-                    } label: {
-                        Label("Import PDF or Word file", systemImage: "doc.badge.plus")
-                    }
-
-                    Button {
-                        speech.importClipboard()
-                    } label: {
-                        Label("Paste text from clipboard", systemImage: "doc.on.clipboard")
-                    }
+                    addActions
                 } label: {
                     Image(systemName: "plus")
                 }
@@ -110,36 +96,46 @@ struct LibraryView: View {
         }
     }
 
-    private var voiceRow: some View {
+    @ViewBuilder
+    private var addActions: some View {
         Button {
-            showVoice = true
+            isBrowsing = true
         } label: {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: speech.isReady ? "waveform.circle.fill" : "waveform.circle")
-                    .font(.title2)
-                    .foregroundStyle(speech.isReady ? Color.accentColor : Color.secondary)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(speech.modelState.label)
-                        .font(.subheadline.weight(.semibold))
-                    Text(speech.isReady ? "\(speech.selectedVoice.name) · runs entirely on this iPhone." : "Tap to load the on-device voice.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                Spacer()
-
-                if speech.isLoadingModel {
-                    ProgressView()
-                } else {
-                    Image(systemName: "chevron.right")
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                }
-            }
-            .padding(.vertical, 2)
+            Label("Open web page", systemImage: "globe")
         }
-        .buttonStyle(.plain)
+
+        Button {
+            isImporting = true
+        } label: {
+            Label("Import PDF or Word file", systemImage: "doc.badge.plus")
+        }
+
+        Button {
+            speech.importClipboard()
+        } label: {
+            Label("Paste text from clipboard", systemImage: "doc.on.clipboard")
+        }
+    }
+
+    private func saveAudio(_ article: Article) {
+        let chunks = ReadingText.chunks(from: library.text(for: article))
+        if !speech.isReady {
+            speech.exportError = "The voice is not loaded yet. Check the Voice tab, then swipe again."
+        } else if speech.export != nil || cleaner.job != nil {
+            speech.exportError = "ReadAloud is busy with another article. Swipe again when it finishes."
+        } else if chunks.isEmpty {
+            speech.exportError = "The saved text for this article is missing."
+        } else {
+            speech.exportAudio(article, chunks: chunks, into: library)
+        }
+    }
+
+    /// Audio keeps playing outside the reader, so deleting has to stop it.
+    private func delete(at offsets: IndexSet) {
+        let ids = offsets.map { library.articles[$0].id }
+        if let id = speech.export?.articleID, ids.contains(id) { speech.cancelExport() }
+        if let id = speech.articleID, ids.contains(id) { speech.pause() }
+        library.delete(at: offsets)
     }
 
     private func row(_ article: Article) -> some View {
@@ -155,7 +151,11 @@ struct LibraryView: View {
                 }
                 Text(article.hostLabel)
                 Text("·")
-                Text(article.progressLabel)
+                if let export = speech.export, export.articleID == article.id {
+                    Text("Saving audio \(Int(export.progress * 100))%, keep app open")
+                } else {
+                    Text(article.progressLabel)
+                }
             }
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -188,8 +188,9 @@ struct LibraryView: View {
 
 #Preview {
     NavigationStack {
-        LibraryView(path: .constant([UUID]()), showVoice: .constant(false))
+        LibraryView(path: .constant([UUID]()))
             .environmentObject(LibraryStore())
             .environmentObject(SpeechController())
+            .environmentObject(TextCleaner())
     }
 }

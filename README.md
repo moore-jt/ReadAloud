@@ -22,7 +22,8 @@ few sentences with the phone locked, so 0.5.0 plays articles from a saved audio 
 
 New in 0.5.0:
 
-- **Speed slider** in the reader, 0.5× to 2×, same pitch.
+- **Swipe right** on an article in the library to save its audio.
+- **Speed menu** in the reader, 0.5× to 2×, same pitch.
 - **Play** first turns the whole article into an `.m4a` in the library, then plays
   that file, so the voice model is not running when the phone is locked. The app
   must stay on screen while the file is being made. The file can be shared.
@@ -157,7 +158,7 @@ the preferred handoff is lost.
 
 ## 4. Run the Phase 1 test
 
-1. Launch ReadAloud → tap the waveform button → **Load Kokoro voice**. Nothing is
+1. Launch ReadAloud → tap the **Voice** tab → **Load Kokoro voice**. Nothing is
    downloaded: the model is inside the app, and the first load compiles it for Core
    ML, which takes a few minutes. Keep the app open.
 2. Tap **Speak test sentence**. You should hear Kokoro within roughly a second of

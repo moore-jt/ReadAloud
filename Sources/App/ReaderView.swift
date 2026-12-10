@@ -9,6 +9,7 @@ struct ReaderView: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var speech: SpeechController
     @EnvironmentObject private var cleaner: TextCleaner
+    @Environment(\.colorScheme) private var colorScheme
 
     @State private var chunks: [String] = []
     @State private var isLoading = true
@@ -57,9 +58,8 @@ struct ReaderView: View {
         .task(id: articleID) {
             await load()
         }
-        .onDisappear {
-            speech.pause()
-        }
+        // The playback controls take the bottom of the screen here.
+        .toolbarVisibility(.hidden, for: .tabBar)
         .onChange(of: article?.audioStarts) { _, _ in
             guard !isLoading else { return }
             useSavedAudio()
@@ -84,14 +84,6 @@ struct ReaderView: View {
         }
         .sheet(isPresented: $showVoice) {
             VoiceSettingsView()
-        }
-        .alert("Audio problem", isPresented: Binding(
-            get: { speech.exportError != nil },
-            set: { presented in if !presented { speech.exportError = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(speech.exportError ?? "")
         }
         .alert("Text cleanup", isPresented: Binding(
             get: { cleaner.message != nil },
@@ -174,6 +166,7 @@ struct ReaderView: View {
                 textView
             }
         }
+        .background(Color("ReaderBackground"))
         .safeAreaInset(edge: .bottom) {
             controls
         }
@@ -257,12 +250,12 @@ struct ReaderView: View {
         return Text(chunks[index])
             .font(.body)
             .lineSpacing(3)
-            .foregroundStyle(isCurrent ? Color.primary : Color.secondary)
+            .foregroundStyle(isCurrent ? Color.primary : Color.primary.opacity(0.7))
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                isCurrent ? Color.accentColor.opacity(0.16) : Color.clear,
+                isCurrent ? Color.accentColor.opacity(colorScheme == .dark ? 0.32 : 0.2) : Color.clear,
                 in: RoundedRectangle(cornerRadius: 7)
             )
             .contentShape(Rectangle())
@@ -314,59 +307,63 @@ struct ReaderView: View {
                 .disabled(speech.isLoadingModel)
             }
 
-            HStack(spacing: 36) {
-                Button {
-                    speech.previous()
-                } label: {
-                    Image(systemName: "backward.fill")
-                        .font(.title3)
-                }
-                .disabled(speech.currentIndex <= 0 || speech.articleID != articleID)
-                .accessibilityLabel("Previous sentence")
+            HStack {
+                speedMenu
 
-                Button {
-                    if speech.filePlayer != nil || isPreparingThis {
-                        speech.togglePlayback()
-                    } else if let article {
-                        // Playback starts as soon as the first sentence is ready.
-                        speech.exportAudio(article, chunks: chunks, into: library)
-                        speech.play()
+                Spacer()
+
+                HStack(spacing: 24) {
+                    Button {
+                        speech.previous()
+                    } label: {
+                        Image(systemName: "backward.fill")
+                            .font(.title3)
+                            .frame(width: 44, height: 44)
                     }
-                } label: {
-                    Image(systemName: speech.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                        .font(.system(size: 48))
-                }
-                .disabled(
-                    !speech.canPlay || speech.articleID != articleID
-                        || (speech.filePlayer == nil && !isPreparingThis && (speech.export != nil || cleaner.job != nil))
-                )
-                .accessibilityLabel(speech.isPlaying ? "Pause" : "Play")
+                    .disabled(speech.currentIndex <= 0 || speech.articleID != articleID)
+                    .accessibilityLabel("Previous sentence")
 
-                Button {
-                    speech.next()
-                } label: {
-                    Image(systemName: "forward.fill")
-                        .font(.title3)
-                }
-                .disabled(
-                    speech.currentIndex >= chunks.count - 1 || speech.articleID != articleID
-                )
-                .accessibilityLabel("Next sentence")
-            }
-            .buttonStyle(.plain)
+                    Button {
+                        if speech.filePlayer != nil || isPreparingThis {
+                            speech.togglePlayback()
+                        } else if let article {
+                            // Playback starts as soon as the first sentence is ready.
+                            speech.exportAudio(article, chunks: chunks, into: library)
+                            speech.play()
+                        }
+                    } label: {
+                        Image(systemName: speech.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                            .font(.system(size: 56))
+                    }
+                    .disabled(
+                        !speech.canPlay || speech.articleID != articleID
+                            || (speech.filePlayer == nil && !isPreparingThis && (speech.export != nil || cleaner.job != nil))
+                    )
+                    .accessibilityLabel(speech.isPlaying ? "Pause" : "Play")
 
-            HStack(spacing: 10) {
-                Slider(value: $speech.speed, in: 0.5...2, step: 0.1)
-                    .accessibilityLabel("Reading speed")
-                    .accessibilityValue(speedText)
-                Text(speedText)
-                    .font(.caption.monospacedDigit())
-                    .frame(width: 36, alignment: .trailing)
+                    Button {
+                        speech.next()
+                    } label: {
+                        Image(systemName: "forward.fill")
+                            .font(.title3)
+                            .frame(width: 44, height: 44)
+                    }
+                    .disabled(
+                        speech.currentIndex >= chunks.count - 1 || speech.articleID != articleID
+                    )
+                    .accessibilityLabel("Next sentence")
+                }
+                .buttonStyle(.borderless)
+
+                Spacer()
+
+                // Balances the speed menu so Play stays centered.
+                Color.clear.frame(width: 56, height: 1)
             }
-            .padding(.horizontal, 24)
+            .padding(.horizontal)
 
             Text(progressText)
-                .font(.caption)
+                .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
         }
         .padding(.vertical, 10)
@@ -374,12 +371,28 @@ struct ReaderView: View {
         .background(.bar)
     }
 
+    private var speedMenu: some View {
+        Menu {
+            Picker("Reading speed", selection: $speech.speed) {
+                ForEach([0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2] as [Float], id: \.self) { speed in
+                    Text(speedText(speed)).tag(speed)
+                }
+            }
+        } label: {
+            Text(speedText(speech.speed))
+                .font(.subheadline.weight(.semibold).monospacedDigit())
+                .frame(width: 56, height: 44)
+        }
+        .accessibilityLabel("Reading speed")
+        .accessibilityValue(speedText(speech.speed))
+    }
+
     private var isPreparingThis: Bool {
         speech.export?.articleID == articleID
     }
 
-    private var speedText: String {
-        String(format: "%.1f×", speech.speed)
+    private func speedText(_ speed: Float) -> String {
+        String(format: "%g×", speed)
     }
 
     private var progressText: String {
