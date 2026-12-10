@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<rect width="512" height="512" fill="#111827"/>
+<g id="icon">
+<path fill="#F9FAFB" d="M148 80H300L408 188V400Q408 432 376 432H148Q116 432 116 400V112Q116 80 148 80Z"/>
+<path fill="#9CA3AF" d="M300 80L408 188H324Q300 188 300 164Z"/>
+<g fill="#F43F5E">
+<rect x="156" y="268" width="32" height="64" rx="16"/>
+<rect x="201" y="232" width="32" height="136" rx="16"/>
+<rect x="246" y="204" width="32" height="192" rx="16"/>
+<rect x="291" y="242" width="32" height="116" rx="16"/>
+<rect x="336" y="272" width="32" height="56" rx="16"/>
+</g>
+</g>
+</svg>
