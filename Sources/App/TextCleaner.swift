@@ -39,7 +39,10 @@ final class TextCleaner: ObservableObject {
 
         task = Task {
             do {
-                let cleaned = try await rewrite(text)
+                // The app defaults to the CPU; this model needs the GPU.
+                let cleaned = try await Device.withDefaultDevice(.gpu) {
+                    try await rewrite(text)
+                }
                 let saved = library.add(
                     title: "\(article.displayTitle) (cleaned)",
                     byline: article.byline,

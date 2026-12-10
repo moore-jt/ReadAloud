@@ -18,8 +18,11 @@ MLX too. Fallback: run the cleanup model with llama.cpp (agree with the user fir
 
 - **0.4.1 crashed on Play.** MLXNN's `gelu` is a compiled function, and MLX on iOS
   cannot run those on the CPU. Fixed in 0.4.2 with `compile(enable: false)`.
-- **0.4.2** plays with the screen on, but still crashes after a couple of sentences with
-  the phone locked. No crash log from 0.4.2 yet, so the cause is unknown.
+- **0.4.2** plays with the screen on, but crashes after a couple of sentences with the
+  phone locked. Crash log: MLX's Metal completion handler aborts in the background;
+  the network's graph still had GPU work, most likely from weights built in
+  `KokoroTTS.load`'s detached task, which a scoped CPU setting does not reach.
+  Fixed in 0.5.0 with `Device.setDefault(device: .cpu)` at launch. Not yet tested.
 - **Workaround in 0.5.0.** Play renders the whole article to audio first, then plays the
   file; the voice model does not run while locked. Rendering pauses off screen.
 
