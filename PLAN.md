@@ -55,6 +55,10 @@ extensions (FB13636156).
   and `xcodebuild-log`. The arm64 `macos-26` label failed to acquire a runner twice
   ("job was not acquired by Runner of type hosted"); the Intel image carries the same
   Xcode 26.6 / iOS 26 SDK and a quieter queue. GitHub drops Intel runners in 2027.
+- Two workflows: `kokoro-bundle.yml` builds the voice runtime and publishes it as a
+  release asset (run it by hand when the Kokoro pin or the voice list changes);
+  `ios.yml` downloads that asset before `xcodegen generate`. Running `ios.yml`
+  first fails at the fetch step by design.
 - Sideloadly signs with the free Apple ID and installs over USB.
 - Sideloadly's daemon refreshes the 7-day signature; `tools/refresh-watch.ps1` warns
   when a refresh is overdue. SideStore is the cable-free alternative.
@@ -128,6 +132,17 @@ Speed, background audio and lock-screen controls, optional Chatterbox Nano.
 
 ## Where 0.3.0 stands (voice switching)
 
+- **Committed, never compiled.** Commit `854a060` on `main` carries the picker, the
+  bundled-runtime loader, both workflows and these docs. No Swift toolchain exists
+  on the Windows machine, so nothing in 0.3.0 has been built or run. Order: run
+  `kokoro-bundle.yml`, confirm the `kokoro-bundle-6b3bbac-15s-28v` release exists,
+  then let `ios.yml` build.
+- **Facts checked against the package.** Pinned commit `6b3bbac` is current `main`.
+  `sdk/full/KokoroRuntimeManifest.json` lists 28 voices (11 af, 9 am, 4 bf, 4 bm),
+  buckets 3/7/10/15/30, `supported_languages: ["en-US"]`; each voice `.bin` is
+  522 KB, so the voices cost about 15 MB and the models carry the rest. Measured 15 s
+  pieces: decoder-pre 67 MB, folded generator 44 MB, hybrid 40 MB, duration front
+  20 MB, F0N back 13 MB.
 - **Why a bundle had to be built.** The package's hosted helper fetches the *starter*
   bundle, which holds only `af_heart`. `KokoroTTS.prepare` rejects any voice that is
   not listed in the loaded bundle's manifest, so added `.bin` files do nothing, and
@@ -140,8 +155,9 @@ Speed, background audio and lock-screen controls, optional Chatterbox Nano.
   `Sources/App/Resources/KokoroRuntime`, a folder reference in `project.yml`.
   Uncompiled packages: the SDK compiles on the device into
   `Application Support/KokoroCompiledModels`, as it did for the downloaded bundle.
-- **Why one bucket.** Buckets multiply the model packages (about 130 MB each); the
-  reader speaks one sentence at a time, so 15 s is the only profitable choice.
+- **Why one bucket.** Every extra bucket adds its own decoder, generator, F0N and
+  duration packages — roughly 180 MB by the measurements above — and the reader
+  speaks one sentence at a time, so 15 s is the only profitable choice.
 - **Voice switching.** The player is built with `StreamingSpeechPlayer`'s closure
   initializer, which reads the selection from a lock-protected box on every
   sentence, so a switch needs no reload and keeps the article position. Changing
@@ -155,3 +171,8 @@ Speed, background audio and lock-screen controls, optional Chatterbox Nano.
   yet. First check: does `kokoro-bundle.yml` produce a valid bundle, does `ios.yml`
   find the release asset, and does a voice change on the phone land on the next
   sentence.
+- **Open risk.** The bundle workflow's flags (`--sdk-profile custom`, `--sdk-voices`,
+  `--sdk-buckets 15`, `--compile-models 0`) come from the package's documented usage,
+  not from a run here. If the bundle step fails, read its log before touching app
+  code: the app only needs a folder containing `KokoroRuntimeManifest.json` and the
+  voices listed in it.

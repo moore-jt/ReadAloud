@@ -1,4 +1,4 @@
-# ReadAloud — Phase 1
+# ReadAloud — 0.3.0
 
 An on-device reader for iPhone. It reads Safari articles, PDFs, Word documents
 and pasted text aloud with Kokoro-82M, one sentence at a time, and keeps your
@@ -29,9 +29,12 @@ unverified, and the Safari handoff, Kokoro playback quality and the
 thermal/battery numbers still need measuring — see
 [What to report back](#what-to-report-back).
 
-Version 0.3.0 compiles the voice picker but has not run on a phone yet. It ships
-the Kokoro model inside the app (see [Voice](#voice) below), so the IPA grows to
-roughly 210 MB and the first launch no longer downloads anything.
+Version 0.3.0 (commit `854a060`, pushed to `main`) has **never compiled**: there is
+no Swift toolchain on the Windows machine, so CI is the first signal. It ships the
+Kokoro model inside the app (see [Voice](#voice)), so the IPA grows to roughly
+210 MB and the first launch no longer downloads anything. The iOS workflow stops
+at its fetch step until the voice bundle release exists, so build that first — see
+[1. Build the IPA](#1-build-the-ipa).
 
 ## What is in the scaffold
 
@@ -49,6 +52,25 @@ roughly 210 MB and the first launch no longer downloads anything.
 - Kokoro is pinned to commit `6b3bbac077831ff7d4dd68a472c05dd2653237f7`
   (product `KokoroTTS`, iOS 18+).
 
+## Voice
+
+- Kokoro-82M, 28 English voices: 11 American female, 9 American male, 4 British
+  female, 4 British male. The picker groups them by accent and gender, tapping a
+  row selects it and auditions the test sentence, and a switch lands on the next
+  sentence without reloading the model or losing the reading position.
+- The other 26 Kokoro voices are non-English, and this SDK version rejects them
+  with `unsupportedVoice` even when their files are present.
+- The voices need a runtime bundle that lists them, so `kokoro-bundle.yml` builds
+  one — a single 15 s acoustic bucket and all 28 voices, about 210 MB — and
+  publishes it as a release asset. The iOS workflow unpacks it to
+  `Sources/App/Resources/KokoroRuntime`, which is embedded in the app and not
+  committed.
+- Core ML compiles those packages on first load into
+  `Application Support/KokoroCompiledModels`, so expect roughly 210 MB of app plus
+  a similar cache on the phone.
+- The choice persists under `kokoro.voiceID` and falls back to `af_heart` if the
+  stored voice is unknown.
+
 ## What you need to build and sideload it
 
 - A **GitHub account** and a repo you can push this folder to. A **public** repo
@@ -63,6 +85,14 @@ roughly 210 MB and the first launch no longer downloads anything.
 - No Mac and no $99 account required.
 
 ## 1. Build the IPA
+
+The app ships a Kokoro runtime bundle that is too large to commit, so build it
+first, once:
+
+1. Open **Actions → Kokoro voice bundle → Run workflow**. Wait for the
+   **kokoro-bundle-6b3bbac-15s-28v** release to appear with `KokoroRuntime.zip`.
+2. Then run the iOS workflow below. Without that asset it stops at
+   **Fetch the Kokoro voice bundle**.
 
 If this folder is already a git repository, skip `git init` and just add your
 GitHub remote. Otherwise:
@@ -150,6 +180,10 @@ exactly that kind of extension, so the second automatic path is URL fetch.
 
 ## What to report back
 
+- Did the **Kokoro voice bundle** workflow publish a release asset, and did the
+  **iOS unsigned IPA** workflow find it? How big was the IPA?
+- Did switching voice in the **Voice** list change the sound on the next sentence,
+  and did a mid-sentence switch keep your place in the article?
 - Did CI build succeed? If not, the first error from `xcodebuild.log`.
 - Did Sideloadly install and did the app launch?
 - Did the Safari extension appear in Settings, and which handoff label appeared in
