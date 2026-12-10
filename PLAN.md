@@ -10,6 +10,12 @@ and DRM-free books aloud with a good local voice. All speech runs on the iPhone.
 
 ## Next step
 
+**2026-12-09: 0.4.1 crashed on Play** (iOS 27.2.1). Crash log: MLX error inside
+`BARTModel.generate`. Cause, from the source: MLXNN's `gelu` is a compiled function,
+and MLX on iOS cannot run those on the CPU. Fixed with `compile(enable: false)` in
+`MLXOnCPU.swift`, plus a warm-up that runs the pronunciation network while the app is
+on screen. Not yet built.
+
 Fix background playback. State as of 2026-12-09:
 
 - **Symptom (0.4.0 on the phone).** With the phone locked, speech plays 3–4 sentences

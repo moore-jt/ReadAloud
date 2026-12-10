@@ -1,4 +1,4 @@
-# ReadAloud — 0.4.1
+# ReadAloud — 0.4.2
 
 An on-device reader for iPhone. It reads Safari articles, PDFs, Word documents
 and pasted text aloud with Kokoro-82M, one sentence at a time, and keeps your
@@ -16,7 +16,7 @@ Share Extension, speed control and Chatterbox Nano.
 
 ## Status
 
-**0.4.1 is committed locally, not pushed and never compiled.** See
+**0.4.2 is not built yet.** It fixes a crash on Play in 0.4.1. See
 [PLAN.md → Next step](PLAN.md#next-step).
 
 0.4.0 (commit `4a1198a`, Actions run `48447034316`) built and runs on the iPhone:

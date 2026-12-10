@@ -155,6 +155,12 @@ final class SpeechController: ObservableObject {
                 let warmupVoice = selectedVoice.id
                 try await runningMLXOnCPU {
                     try await loaded.prewarm(text: warmupText, voice: warmupVoice)
+                    // A made-up word runs each accent's pronunciation network
+                    // now. Part of it is built on the GPU, which only works
+                    // while the app is on screen.
+                    for voice in [KokoroVoiceID.afHeart, KokoroVoiceID("bf_emma")] {
+                        _ = try await loaded.synthesize("Zorvexquill.", voice: voice)
+                    }
                 }
 
                 modelState = .ready

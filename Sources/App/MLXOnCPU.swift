@@ -4,5 +4,8 @@ import MLX
 /// from its dictionary. MLX defaults to the GPU, and iOS kills that from the
 /// background, so every call into the voice goes through here.
 func runningMLXOnCPU<T>(_ body: () async throws -> T) async rethrows -> T {
-    try await Device.withDefaultDevice(.cpu, body)
+    // MLX on iOS cannot run compiled functions on the CPU (the network's GELU
+    // is one) and crashes if asked to, so compiling is switched off.
+    compile(enable: false)
+    return try await Device.withDefaultDevice(.cpu, body)
 }
