@@ -10,30 +10,16 @@ and DRM-free books aloud with a good local voice. All speech runs on the iPhone.
 
 ## Next step
 
-**Waiting on the user:** may we push `feature/0.5.0` and run the build again? Then:
+**Waiting on the user:** install `dist/0.5.0/ReadAloud-unsigned.ipa` with
+Sideloadly and run the phone test below.
 
-```
-git push
-gh workflow run ios.yml --ref feature/0.5.0
-```
+### State on 2026-12-10
 
-If it passes, download the `ReadAloud-unsigned-ipa` artifact into `dist/0.5.0/`.
-
-### State on 2026-12-09
-
-- `main` = `a3ae8a2`, version 0.4.2, pushed, builds. It is what works on the phone
-  (iOS 27.2.1) with the screen on.
-- `feature/0.5.0` holds everything new: speed slider, saved audio, text cleanup,
-  play-from-rendered-audio, and the locked-phone fix. **Never built successfully,
-  nothing in it has run on the phone.**
-- First build (run `48486316163`, commit `831108e`) failed on one error: Xcode 26.6
-  cannot compile mlx-swift-lm's `#huggingFaceLoadModelContainer` macro. Commit
-  `d563f45` (local, not pushed) writes the code out in `Sources/App/HubModelLoader.swift`
-  and pins `swift-huggingface` 0.13.0 and `swift-transformers` 1.4.0.
-- Not reached yet by any build: linking, and the "MLX is linked twice" check in
-  `ios.yml` (`mlx-swift-lm` uses MLX too).
-- If the cleanup code breaks the build again, offer to ship 0.5.0 without cleanup so
-  the locked-phone fix can be tested. A llama.cpp fallback needs the user's OK first.
+- `main` holds 0.5.0 (speed slider, saved audio, text cleanup, play-from-rendered-audio,
+  locked-phone fix). **It builds** (run `48492740146`, commit `85e76ad`), including the
+  "MLX is linked twice" check. Nothing in it has run on the phone yet.
+- Tag `v0.4.2` is the last version known to work on the phone (screen on).
+- The repo is public since 2026-12-10, after GitHub billing blocked the private build.
 
 ### Test on the phone
 
@@ -58,7 +44,7 @@ text:"); locking during cleanup may crash (it uses the GPU); AAC bitrate unverif
 - Crash logs: Settings → Privacy & Security → Analytics & Improvements → Analytics
   Data. `ReadAloud-*.ips` is a crash; `JetsamEvent-*.ips` is a memory kill.
 
-**Push only when the user says so.** Pushing `main` starts a billed CI run.
+**Push only when the user says so.** Pushing `main` starts a CI run.
 
 ## Voice
 

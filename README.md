@@ -16,7 +16,8 @@ Share Extension and Chatterbox Nano.
 
 ## Status
 
-**0.5.0 has not built successfully yet** (see [PLAN.md](PLAN.md#next-step)). 0.4.2 plays with the screen on but still crashes after a
+**0.5.0 builds but has not been tested on the phone** (see
+[PLAN.md](PLAN.md#next-step)). 0.4.2 plays with the screen on but still crashes after a
 few sentences with the phone locked, so 0.5.0 plays articles from a saved audio file.
 
 New in 0.5.0:
