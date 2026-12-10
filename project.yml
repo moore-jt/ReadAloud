@@ -28,6 +28,11 @@ targets:
         excludes:
           - Resources
       - path: Sources/Core
+      # The in-app web view extracts text with the extension's own scripts.
+      - path: Extensions/Safari/Resources/Readability.js
+        buildPhase: resources
+      - path: Extensions/Safari/Resources/content.js
+        buildPhase: resources
       # The Kokoro runtime bundle is a folder reference, so the whole tree
       # (manifest, voices, .mlpackage directories) arrives at the app bundle
       # root as KokoroRuntime/. The iOS workflow unpacks it before generating
@@ -44,13 +49,16 @@ targets:
       path: Config/App-Info.plist
       properties:
         CFBundleDisplayName: ReadAloud
-        CFBundleShortVersionString: "0.3.0"
-        CFBundleVersion: "3"
+        CFBundleShortVersionString: "0.4.0"
+        CFBundleVersion: "4"
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UIBackgroundModes:
           - audio
+        # Lets the in-app web view open plain http pages.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoadsInWebContent: true
         UIRequiredDeviceCapabilities:
           - arm64
         CFBundleURLTypes:
@@ -67,8 +75,8 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1"
         SUPPORTS_MACCATALYST: "NO"
-        MARKETING_VERSION: "0.3.0"
-        CURRENT_PROJECT_VERSION: "3"
+        MARKETING_VERSION: "0.4.0"
+        CURRENT_PROJECT_VERSION: "4"
 
   SafariExtension:
     type: app-extension
@@ -84,8 +92,8 @@ targets:
       path: Config/Safari-Info.plist
       properties:
         CFBundleDisplayName: ReadAloud
-        CFBundleShortVersionString: "0.3.0"
-        CFBundleVersion: "3"
+        CFBundleShortVersionString: "0.4.0"
+        CFBundleVersion: "4"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.Safari.web-extension
           NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).SafariWebExtensionHandler"
@@ -97,8 +105,8 @@ targets:
         PRODUCT_NAME: SafariExtension
         SKIP_INSTALL: "YES"
         APPLICATION_EXTENSION_API_ONLY: "YES"
-        MARKETING_VERSION: "0.3.0"
-        CURRENT_PROJECT_VERSION: "3"
+        MARKETING_VERSION: "0.4.0"
+        CURRENT_PROJECT_VERSION: "4"
 
 schemes:
   ReadAloud:

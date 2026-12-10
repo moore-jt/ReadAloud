@@ -1,4 +1,10 @@
-# ReadAloud — 0.3.0
+# ReadAloud — 0.4.0
+
+**0.4.0 (not yet built or tested on the phone):** playback continues with the
+screen locked, with lock screen controls; the Safari extension shows a popup with
+an **Open in ReadAloud** button; **+ → Open web page** browses inside the app, and
+articles with a web address switch between **Text** and **Original**.
+Check the extension scripts with `node tools/check-extension.js`.
 
 An on-device reader for iPhone. It reads Safari articles, PDFs, Word documents
 and pasted text aloud with Kokoro-82M, one sentence at a time, and keeps your
@@ -12,7 +18,7 @@ Phase 1 adds the reading experience — sentence highlighting and tap-to-jump,
 saved reading position, play/pause and previous/next sentence controls, PDF and
 `.docx` import, and a library of saved articles. Version 0.3.0 adds the voice
 picker: 28 English Kokoro voices, switchable while reading. Still out of scope:
-Share Extension, speed control, lock-screen controls and Chatterbox Nano.
+Share Extension, speed control and Chatterbox Nano.
 
 ## Status
 
@@ -146,10 +152,9 @@ the preferred handoff is lost.
 ## 3. Enable the Safari extension
 
 1. **Settings → Apps → Safari → Extensions → ReadAloud** and turn it on.
-2. In Safari, open an article and tap the **ReadAloud** button in the toolbar
-   (it may be under the **Aa** menu → **Manage Extensions**).
+2. In Safari, open an article and tap **ReadAloud** in the toolbar's extensions menu.
 3. Allow the extension access to the website when Safari asks.
-4. Reload the page once after installing, so the content script is injected.
+4. In the popup, tap **Open in ReadAloud**.
 
 ## 4. Run the Phase 1 test
 
@@ -159,8 +164,8 @@ the preferred handoff is lost.
 2. Tap **Speak test sentence**. You should hear Kokoro within roughly a second of
    tapping after warmup. Then pick another voice in the **Voice** list — the same
    sentence should immediately come back in the new voice.
-3. Open an article in Safari → tap the ReadAloud toolbar button. The article opens
-   in the reader and is saved in the library. The footer under the library list
+3. Open an article in Safari → tap ReadAloud → **Open in ReadAloud**. The article
+   opens in the reader and is saved in the library. The footer under the library list
    says which handoff was used: App Group, URL fetch or manual paste.
 4. In the reader, tap **play**. The current sentence is highlighted and the view
    follows along. Use pause, previous and next, or tap any sentence to jump there.
@@ -249,9 +254,10 @@ task only makes a missed deadline loud instead of silent. Enabling iTunes
 - The app group is resolved at runtime from `ALTAppGroups` first, then
   `ReadAloudAppGroup`, then `group.com.readaloud.app`. Free re-signing tools
   write `ALTAppGroups` when they rename the group.
-- The extension's content script cannot send native messages directly on iOS;
-  it messages the background service worker, which calls
-  `runtime.sendNativeMessage`.
+- The extension's content script cannot send native messages directly on iOS; the
+  toolbar popup asks it for the text and calls `runtime.sendNativeMessage`. The
+  popup then shows a `readaloud://` link, because the native handler cannot open
+  the app itself.
 - Playback uses the Kokoro package's `StreamingSpeechPlayer`, which splits text
   into ~160-character segments, keeps at most two segments scheduled, and plays
   gaplessly through `AVAudioEngine`. ReadAloud feeds it one sentence at a time so
@@ -259,8 +265,9 @@ task only makes a missed deadline loud instead of silent. Enabling iTunes
   short gap between them is expected.
 - The reader saves the current sentence index. The library index is rewritten on
   every move; the article text never is.
-- `UIBackgroundModes: audio` is set. Now Playing metadata, remote commands and
-  speed control are Phase 2.
+- Background playback needs three things: `UIBackgroundModes: audio`, no GPU work
+  (iOS rejects it in the background), and an audio engine that keeps running
+  between sentences (`KeepAliveSpeechSink`). Speed control is Phase 2.
 - The Kokoro runtime bundle is a folder reference at
   `Sources/App/Resources/KokoroRuntime` and is not committed. CI downloads it from
   the `kokoro-bundle-6b3bbac-15s-28v` release and unpacks it before `xcodegen

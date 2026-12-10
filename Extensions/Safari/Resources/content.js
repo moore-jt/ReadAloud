@@ -1,6 +1,9 @@
 (() => {
   const api = globalThis.browser ?? globalThis.chrome;
 
+  // The app's in-app web view runs this file too and calls the function directly.
+  globalThis.readAloudExtract = extractArticle;
+
   if (!api?.runtime?.onMessage) {
     return;
   }

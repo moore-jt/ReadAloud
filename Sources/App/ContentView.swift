@@ -21,6 +21,9 @@ struct ContentView: View {
             openPendingImport()
         }
         .onAppear {
+            speech.onPositionChange = { [library] id, index in
+                MainActor.assumeIsolated { library.setPosition(index, for: id) }
+            }
             // A URL handed over at cold launch can arrive before this view.
             openPendingImport()
         }

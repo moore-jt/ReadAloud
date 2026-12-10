@@ -51,10 +51,10 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
                 finish(context, ["ok": false, "error": "Could not build the import URL."])
                 return
             }
-            open(url, context: context, response: [
+            finish(context, [
                 "ok": true,
                 "handoff": "appgroup",
-                "characters": text.count
+                "openURL": url.absoluteString
             ])
         } catch {
             // UIPasteboard cannot be written from a UI-less app extension, so
@@ -75,21 +75,12 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
                 return
             }
 
-            open(url, context: context, response: [
+            finish(context, [
                 "ok": true,
                 "handoff": "url",
-                "characters": text.count,
+                "openURL": url.absoluteString,
                 "reason": error.localizedDescription
             ])
-        }
-    }
-
-    private func open(_ url: URL, context: NSExtensionContext, response: [String: Any]) {
-        context.open(url) { [weak self] opened in
-            guard let self else { return }
-            var body = response
-            body["openedApp"] = opened
-            self.finish(context, body)
         }
     }
 

@@ -148,14 +148,9 @@ struct VoiceSettingsView: View {
         GroupBox("Safari handoff") {
             VStack(alignment: .leading, spacing: 8) {
                 instruction(1, "Enable ReadAloud in Settings → Apps → Safari → Extensions, and allow access to the website.")
-                instruction(2, "Open an article in Safari and tap the ReadAloud button in the toolbar (or the Aa menu).")
-                instruction(3, "The article opens in the reader and is saved in the library.")
-                instruction(4, "If Safari cannot hand it over, copy the text and use + → Paste text from clipboard.")
-
-                Text("The extension needs the page reloaded once after installation so its content script is injected.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.top, 4)
+                instruction(2, "Open an article in Safari and tap ReadAloud in the toolbar's extensions menu.")
+                instruction(3, "Tap Open in ReadAloud. The article is saved in the library.")
+                instruction(4, "If Safari cannot hand it over, copy the link and use + → Open web page.")
             }
             .padding(.top, 4)
         }

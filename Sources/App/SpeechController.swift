@@ -1,7 +1,9 @@
 import AVFoundation
 import Combine
+import CoreML
 import Foundation
 import KokoroTTS
+import MediaPlayer
 import UIKit
 
 /// Owns the voice model, the import hand-offs and sentence-by-sentence
@@ -36,7 +38,11 @@ final class SpeechController: ObservableObject {
 
     @Published private(set) var articleID: UUID?
     @Published private(set) var chunks: [String] = []
-    @Published private(set) var currentIndex = 0
+    @Published private(set) var currentIndex = 0 {
+        didSet {
+            if let articleID { onPositionChange?(articleID, currentIndex) }
+        }
+    }
     @Published private(set) var isPlaying = false
     @Published private(set) var hasFinished = false
     @Published private(set) var pendingImport: ImportPayload?
@@ -49,7 +55,15 @@ final class SpeechController: ObservableObject {
     )
     private static let testText = "Hello from ReadAloud. Kokoro is running locally on this iPhone, with no server and no cloud voice."
 
+    /// Saves the reading position. Set once by the root view, so it keeps
+    /// working while the screen is locked.
+    var onPositionChange: ((UUID, Int) -> Void)?
+
     private var player: StreamingSpeechPlayer?
+    private let sink = KeepAliveSpeechSink()
+    private var systemObservers: Set<AnyCancellable> = []
+    private var articleTitle = ""
+    private var retriedIndex: Int?
     private let voiceSelection = VoiceSelection(KokoroVoiceStore.saved.id)
     private var cancellables: Set<AnyCancellable> = []
     private var isLoading = false
@@ -64,6 +78,26 @@ final class SpeechController: ObservableObject {
 
     var isReady: Bool {
         modelState == .ready
+    }
+
+    init() {
+        let commands = MPRemoteCommandCenter.shared()
+        register(commands.playCommand) { if !$0.isPlaying { $0.play() } }
+        register(commands.pauseCommand) { $0.pause() }
+        register(commands.togglePlayPauseCommand) { $0.togglePlayback() }
+        register(commands.nextTrackCommand) { $0.next() }
+        register(commands.previousTrackCommand) { $0.previous() }
+
+        // A phone call or another app taking the audio.
+        NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] note in
+                guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                      AVAudioSession.InterruptionType(rawValue: raw) == .began
+                else { return }
+                self?.pause()
+            }
+            .store(in: &systemObservers)
     }
 
     // MARK: - Voice
@@ -89,11 +123,20 @@ final class SpeechController: ObservableObject {
                     bundleURL,
                     compiledModelsDirectory: try Self.compiledModelCacheDirectory()
                 )
-                let loaded = try await KokoroTTS.load(resources: resources)
+                // iOS rejects GPU work from a backgrounded app, so keep every
+                // stage off it, including the package's Metal "hybrid" generator.
+                setenv("KOKORO_HYBRID_GENERATOR", "0", 1)
+                let noGPU = KokoroComputePolicy(
+                    duration: .cpuOnly,
+                    f0ntrain: .cpuAndNeuralEngine,
+                    decoderPre: .cpuAndNeuralEngine,
+                    generator: .cpuAndNeuralEngine
+                )
+                let loaded = try await KokoroTTS.load(resources: resources, computePolicy: noGPU)
                 let selection = voiceSelection
                 let streamer = StreamingSpeechPlayer(synthesize: { text in
                     try await loaded.synthesize(text, voice: selection.current)
-                })
+                }, sink: sink)
 
                 streamer.$state
                     .receive(on: DispatchQueue.main)
@@ -122,13 +165,14 @@ final class SpeechController: ObservableObject {
 
     /// Points the controller at an article. Reloading the same article keeps
     /// the live position, so coming back from another screen does not rewind.
-    func prepare(articleID id: UUID, chunks newChunks: [String], startIndex: Int) {
+    func prepare(articleID id: UUID, title: String, chunks newChunks: [String], startIndex: Int) {
         if self.articleID == id, self.chunks.count == newChunks.count, !newChunks.isEmpty {
             return
         }
 
         pause()
         articleID = id
+        articleTitle = title
         chunks = newChunks
         currentIndex = newChunks.isEmpty ? 0 : min(max(0, startIndex), newChunks.count - 1)
         hasFinished = false
@@ -145,13 +189,16 @@ final class SpeechController: ObservableObject {
             currentIndex = 0
         }
         hasFinished = false
+        retriedIndex = nil
         speakCurrentChunk()
     }
 
     func pause() {
         player?.stop()
+        sink.shutdown()
         isPlaying = false
         isTestPlayback = false
+        updateNowPlaying()
     }
 
     func togglePlayback() {
@@ -240,6 +287,10 @@ final class SpeechController: ObservableObject {
         isPlaying = true
         hasFinished = false
         player.speak(chunks[currentIndex])
+        // Output must already be running while the sentence is synthesized.
+        // A failure here surfaces again when the audio is enqueued.
+        try? sink.start()
+        updateNowPlaying()
         detail = "Speaking sentence \(currentIndex + 1) of \(chunks.count)."
     }
 
@@ -251,6 +302,7 @@ final class SpeechController: ObservableObject {
             if isTestPlayback {
                 isTestPlayback = false
                 isPlaying = false
+                sink.shutdown()
                 detail = "Finished the test sentence."
                 return
             }
@@ -272,8 +324,16 @@ final class SpeechController: ObservableObject {
             }
             // stop() also runs inside every speak(), so a stopped state only
             // ends the *previous* request. A following .speaking re-arms this.
-            isPlaying = false
-            if let error = player?.lastError {
+            guard isPlaying, let error = player?.lastError else {
+                isPlaying = false
+                return
+            }
+            // One retry: the first synthesis after locking the phone can fail.
+            if retriedIndex != currentIndex {
+                retriedIndex = currentIndex
+                speakCurrentChunk()
+            } else {
+                pause()
                 detail = "Speech error: \(error.localizedDescription)"
             }
         }
@@ -286,6 +346,8 @@ final class SpeechController: ObservableObject {
         } else {
             isPlaying = false
             hasFinished = true
+            sink.shutdown()
+            updateNowPlaying()
             detail = "Finished the article."
         }
     }
@@ -403,6 +465,26 @@ final class SpeechController: ObservableObject {
                 handoffDescription = "URL fetch failed"
             }
         }
+    }
+
+    // MARK: - Lock screen
+
+    private func register(_ command: MPRemoteCommand, _ action: @escaping @MainActor (SpeechController) -> Void) {
+        command.addTarget { [weak self] _ in
+            Task { @MainActor in
+                if let self { action(self) }
+            }
+            return .success
+        }
+    }
+
+    private func updateNowPlaying() {
+        guard !chunks.isEmpty else { return }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = [
+            MPMediaItemPropertyTitle: articleTitle,
+            MPMediaItemPropertyArtist: "Sentence \(currentIndex + 1) of \(chunks.count)",
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0
+        ]
     }
 
     // MARK: - Audio

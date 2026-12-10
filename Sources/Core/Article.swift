@@ -23,6 +23,7 @@ struct Article: Identifiable, Codable, Hashable {
         switch source {
         case "safari": return "Safari"
         case "url": return "Fetched page"
+        case "web": return "Web page"
         case "clipboard": return "Pasted text"
         case "pdf": return "PDF"
         case "docx": return "Word document"

@@ -13,6 +13,12 @@ struct ReaderView: View {
     @State private var isLoading = true
     @State private var loadError: String?
     @State private var showVoice = false
+    @State private var showOriginal = false
+    @StateObject private var page = BrowserPage()
+
+    private var pageURL: URL? {
+        article?.url.flatMap(BrowserPage.url(from:))
+    }
 
     private var article: Article? {
         library.article(articleID)
@@ -57,6 +63,34 @@ struct ReaderView: View {
     }
 
     private var reader: some View {
+        VStack(spacing: 0) {
+            if let pageURL {
+                Picker("View", selection: $showOriginal) {
+                    Text("Text").tag(false)
+                    Text("Original").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal)
+                .padding(.vertical, 8)
+
+                if showOriginal {
+                    PageWebView(page: page)
+                        .onAppear {
+                            if page.webView.url == nil { page.load(pageURL) }
+                        }
+                } else {
+                    textView
+                }
+            } else {
+                textView
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            controls
+        }
+    }
+
+    private var textView: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 10) {
@@ -69,17 +103,18 @@ struct ReaderView: View {
                 .padding(.horizontal)
                 .padding(.vertical, 12)
             }
+            .onAppear {
+                // Coming back from the Original view lands on the spoken sentence.
+                if let highlightIndex, highlightIndex > 0 {
+                    proxy.scrollTo(highlightIndex, anchor: .center)
+                }
+            }
             .onChange(of: speech.currentIndex) { _, index in
-                guard speech.articleID == articleID else { return }
-                library.setPosition(index, for: articleID)
-                guard speech.isPlaying else { return }
+                guard speech.articleID == articleID, speech.isPlaying else { return }
 
                 withAnimation(.easeInOut(duration: 0.2)) {
                     proxy.scrollTo(index, anchor: .center)
                 }
-            }
-            .safeAreaInset(edge: .bottom) {
-                controls
             }
         }
     }
@@ -125,7 +160,6 @@ struct ReaderView: View {
             .contentShape(Rectangle())
             .onTapGesture {
                 speech.seek(to: index)
-                library.setPosition(index, for: articleID)
             }
     }
 
@@ -218,6 +252,7 @@ struct ReaderView: View {
         chunks = computed
         speech.prepare(
             articleID: articleID,
+            title: article.displayTitle,
             chunks: computed,
             startIndex: min(article.position, max(0, computed.count - 1))
         )

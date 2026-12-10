@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ReadAloud</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { font: -apple-system-body; margin: 16px; min-width: 240px; }
+    a { display: block; padding: 12px; border-radius: 10px; background: #0a64d8; color: #fff; text-align: center; text-decoration: none; }
+    a[hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <p id="status" role="status">Reading this page…</p>
+  <a id="open" target="_blank" hidden>Open in ReadAloud</a>
+  <script src="popup.js"></script>
+</body>
+</html>

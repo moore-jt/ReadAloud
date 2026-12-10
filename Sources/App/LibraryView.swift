@@ -9,6 +9,7 @@ struct LibraryView: View {
 
     @State private var isImporting = false
     @State private var importError: String?
+    @State private var isBrowsing = false
 
     var body: some View {
         List {
@@ -18,7 +19,7 @@ struct LibraryView: View {
 
             Section {
                 if library.articles.isEmpty {
-                    Text("No articles yet. Tap + to import a PDF, a Word .docx or pasted text. Articles sent from Safari land here automatically.")
+                    Text("No articles yet. Tap + to open a web page, or import a PDF, a Word .docx or pasted text. Articles sent from Safari land here automatically.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 } else {
@@ -58,6 +59,12 @@ struct LibraryView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button {
+                        isBrowsing = true
+                    } label: {
+                        Label("Open web page", systemImage: "globe")
+                    }
+
+                    Button {
                         isImporting = true
                     } label: {
                         Label("Import PDF or Word file", systemImage: "doc.badge.plus")
@@ -72,6 +79,19 @@ struct LibraryView: View {
                     Image(systemName: "plus")
                 }
                 .accessibilityLabel("Add an article")
+            }
+        }
+        .sheet(isPresented: $isBrowsing) {
+            WebBrowserView { page in
+                if let article = library.add(
+                    title: page.title,
+                    byline: page.byline,
+                    text: page.text,
+                    url: page.url,
+                    source: page.source
+                ) {
+                    path = [article.id]
+                }
             }
         }
         .fileImporter(

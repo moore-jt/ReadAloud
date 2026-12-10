@@ -79,7 +79,7 @@ Long-text chunking and sentence highlighting, reading position, playback control
 PDF, Word (.docx) and text-file import, library of saved articles.
 
 **Phase 2 — polish.**
-Speed, background audio and lock-screen controls, optional Chatterbox Nano.
+Speed, optional Chatterbox Nano.
 (The voice picker landed early in 0.3.0; see below.)
 
 ## Where Phase 0 stands
@@ -129,6 +129,16 @@ Speed, background audio and lock-screen controls, optional Chatterbox Nano.
   import and the `.docx` ZIP reader have only been compiled, never run. Sideload
   0.2.0 over the existing install (same Apple ID and bundle ID keeps the library)
   and check those first, then the thermal/battery numbers from Phase 0.
+
+## Where 0.4.0 stands (debugging pass)
+
+- **Background audio.** The GPU generator is switched off and the audio engine stays
+  running between sentences; lock screen play, pause and skip added.
+- **Safari.** The native handler's `context.open` is replaced by a popup with a
+  `readaloud://` link. The background script is gone.
+- **In-app web.** **+ → Open web page**, with Text/Original views in the reader.
+- **Unverified.** Not compiled or run on the phone. Check: five or more sentences
+  with the screen locked, the popup link opening the app, and a typed URL.
 
 ## Where 0.3.0 stands (voice switching)
 
