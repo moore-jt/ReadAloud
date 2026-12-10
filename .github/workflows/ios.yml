@@ -34,7 +34,7 @@ jobs:
 
       - name: Check the text cleanup logic
         run: |
-          swiftc Sources/App/CleanupText.swift Sources/Core/ReadingText.swift tools/check-cleanup/main.swift -o /tmp/check-cleanup
+          swiftc Sources/App/CleanupText.swift Sources/Core/ReadingText.swift Sources/Core/TidyText.swift tools/check-cleanup/main.swift -o /tmp/check-cleanup
           /tmp/check-cleanup
 
       - name: Install XcodeGen

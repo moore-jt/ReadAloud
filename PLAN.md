@@ -13,7 +13,11 @@ and DRM-free books aloud with a good local voice. All speech runs on the iPhone.
 **Committed, not pushed, never compiled:** (1) browsing in the reader's Original tab and tapping
 Text now loads the new page; (2) Play starts after the first sentence while the rest
 renders, and the voice loads at launch. Needs a push and CI build. On the phone, test
-locking while it is still preparing. The cleanup fix is deferred by the user.
+locking while it is still preparing.
+
+**Pushed, awaiting CI and the phone:** the [text cleanup fix](#text-cleanup-fix): step 1,
+the part counts from step 2, and the web paragraph fix. Next: install the build,
+re-import a web article, then run **Clean up text** and note the counts.
 
 **Before that, waiting on the user:** install `dist/0.5.0/ReadAloud-unsigned.ipa` with
 Sideloadly and run the phone test below.
@@ -50,6 +54,49 @@ text:"); locking during cleanup may crash (it uses the GPU); AAC bitrate unverif
   Data. `ReadAloud-*.ips` is a crash; `JetsamEvent-*.ips` is a memory kill.
 
 **Push only when the user says so.** Pushing `main` starts a CI run.
+
+## Text cleanup fix
+
+Phone test of 0.5.0: **Clean up text** never changed anything on any document tried.
+The cause is unknown.
+
+Decided: plain Swift cleanup is the default and runs on every new article. The model
+stays as an optional extra, as long as it can be made to work.
+
+### 1. Automatic cleanup
+
+- New file in `Sources/Core` (the Safari extension target compiles Core too), called
+  from `LibraryStore.add`, which imports go through. Add it to the `swiftc` line in
+  `ios.yml`.
+- Rules:
+  - Join wrapped lines (single newline). A blank line stays a paragraph break, except
+    in a PDF when it falls mid-sentence (a page break).
+  - Rejoin a word hyphenated at a line end when the next line starts lowercase.
+    Known limit: "well-\nknown" becomes "wellknown".
+  - PDFs only: delete lines that are only a page number.
+  - PDFs only: delete short lines repeated 3 or more times (page headers and footers).
+  - Delete citation markers: `[12]`, `[1, 2]`, `[3–5]`.
+  - Replace PDF ligatures (`ﬁ`, `ﬂ`) with plain letters.
+- Running it twice must give the same result, because model output passes through
+  `add` again.
+- Articles already in the library are left alone, so saved positions and audio stay
+  valid. Re-import to clean one.
+- Tests go in `tools/check-cleanup`, including that normal paragraphs are unchanged.
+
+### Web text ran sentences together (fixed)
+
+Seen in the in-app browser as "end.Next". `content.js` and `ArticleFetcher` now put a
+blank line around each block element. Articles saved earlier need re-importing.
+
+### 2. Optional model cleanup
+
+- Keep the **Clean up text** menu item.
+- First find out why nothing changes: end each run with a count of parts changed,
+  unchanged and rejected. Either the model repeats its input, or `CleanupText.accept`
+  rejects every rewrite.
+- Then fix that cause. Narrow the prompt to scanning errors, since step 1 handles the
+  rest, and strip preambles such as "Here is the repaired text:".
+- If it still changes nothing useful after that, remove it.
 
 ## Voice
 

@@ -37,7 +37,7 @@ final class TextCleaner: ObservableObject {
         task = Task {
             do {
                 // The app defaults to the CPU; this model needs the GPU.
-                let cleaned = try await Device.withDefaultDevice(.gpu) {
+                let (cleaned, report) = try await Device.withDefaultDevice(.gpu) {
                     try await rewrite(text)
                 }
                 let saved = library.add(
@@ -47,7 +47,7 @@ final class TextCleaner: ObservableObject {
                     url: article.url,
                     source: article.source
                 )
-                message = saved.map { "Saved “\($0.displayTitle)” to the library." }
+                message = saved.map { "Saved “\($0.displayTitle)” to the library. \(report)" }
                     ?? "The cleaned text could not be saved."
             } catch {
                 if !Task.isCancelled {
@@ -65,7 +65,7 @@ final class TextCleaner: ObservableObject {
         task?.cancel()
     }
 
-    private func rewrite(_ text: String) async throws -> String {
+    private func rewrite(_ text: String) async throws -> (String, report: String) {
         Memory.cacheLimit = 20 * 1024 * 1024
         // shortcut: the model sits in the system cache folder, which iOS may
         // empty when storage runs low; move it if re-downloads become a nuisance.
@@ -82,12 +82,23 @@ final class TextCleaner: ObservableObject {
 
         let blocks = CleanupText.blocks(from: text)
         var results: [String] = []
+        var changed = 0, unchanged = 0, rejected = 0
         for (index, block) in blocks.enumerated() {
             job?.status = "Cleaning part \(index + 1) of \(blocks.count)"
             job?.progress = Double(index) / Double(blocks.count)
-            results.append(CleanupText.accept(try await generate(block, with: model), for: block))
+            let output = try await generate(block, with: model)
+            let result = CleanupText.accept(output, for: block)
+            // Saving tidies the text anyway, so rewrapped lines do not count as a change.
+            if TidyText.tidy(output, isPDF: false) == TidyText.tidy(block, isPDF: false) {
+                unchanged += 1
+            } else if result == block {
+                rejected += 1
+            } else {
+                changed += 1
+            }
+            results.append(result)
         }
-        return CleanupText.join(results)
+        return (CleanupText.join(results), "Parts changed: \(changed), unchanged: \(unchanged), rejected: \(rejected).")
     }
 
     /// The model runs on the GPU, which iOS forbids in the background, so this

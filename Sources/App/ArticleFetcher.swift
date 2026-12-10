@@ -88,6 +88,17 @@ enum ArticleFetcher {
             with: " ",
             options: [.regularExpression, .caseInsensitive]
         )
+        // Line breaks in the source mean nothing; only block tags separate paragraphs.
+        text = text.replacingOccurrences(
+            of: "\\s+",
+            with: " ",
+            options: .regularExpression
+        )
+        text = text.replacingOccurrences(
+            of: "</?(address|article|aside|blockquote|br|caption|dd|div|dl|dt|figcaption|figure|footer|h[1-6]|header|hr|li|main|nav|ol|p|pre|section|table|td|th|tr|ul)\\b[^>]*>",
+            with: "\n\n",
+            options: [.regularExpression, .caseInsensitive]
+        )
         text = text.replacingOccurrences(
             of: "<[^>]+>",
             with: " ",
@@ -95,8 +106,13 @@ enum ArticleFetcher {
         )
         text = decodeEntities(text)
         text = text.replacingOccurrences(
-            of: "\\s+",
+            of: "[ \\t]+",
             with: " ",
+            options: .regularExpression
+        )
+        text = text.replacingOccurrences(
+            of: " ?\\n[ \\n]*",
+            with: "\n\n",
             options: .regularExpression
         )
         return text.trimmingCharacters(in: .whitespacesAndNewlines)

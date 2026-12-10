@@ -44,7 +44,7 @@ final class LibraryStore: ObservableObject {
         url: String? = nil,
         source: String
     ) -> Article? {
-        let capped = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxCharacters))
+        let capped = String(TidyText.tidy(text, isPDF: source == "pdf").prefix(Self.maxCharacters))
         guard !capped.isEmpty else { return nil }
 
         let article = Article(

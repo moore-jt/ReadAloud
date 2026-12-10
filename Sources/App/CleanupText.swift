@@ -16,7 +16,7 @@ enum CleanupText {
         }
 
         for line in text.components(separatedBy: "\n") {
-            // A line longer than a block is cut between words.
+            // A line longer than a block is cut between words, after a sentence if possible.
             var pieces = [line]
             if line.count > limit {
                 pieces = []
@@ -27,8 +27,12 @@ enum CleanupText {
                         piece = ""
                     }
                     piece += piece.isEmpty ? String(word) : " \(word)"
+                    if piece.count > limit / 2, endsSentence(String(word)) {
+                        pieces.append(piece)
+                        piece = ""
+                    }
                 }
-                pieces.append(piece)
+                if !piece.isEmpty { pieces.append(piece) }
             }
 
             for piece in pieces {
