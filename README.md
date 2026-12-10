@@ -158,7 +158,7 @@ the preferred handoff is lost.
 
 ## 4. Run the Phase 1 test
 
-1. Launch ReadAloud → tap the **Voice** tab → **Load Kokoro voice**. Nothing is
+1. Launch ReadAloud → tap the waveform button → **Load Kokoro voice**. Nothing is
    downloaded: the model is inside the app, and the first load compiles it for Core
    ML, which takes a few minutes. Keep the app open.
 2. Tap **Speak test sentence**. You should hear Kokoro within roughly a second of

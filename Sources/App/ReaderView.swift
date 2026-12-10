@@ -58,8 +58,6 @@ struct ReaderView: View {
         .task(id: articleID) {
             await load()
         }
-        // The playback controls take the bottom of the screen here.
-        .toolbarVisibility(.hidden, for: .tabBar)
         .onChange(of: article?.audioStarts) { _, _ in
             guard !isLoading else { return }
             useSavedAudio()

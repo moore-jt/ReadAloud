@@ -6,6 +6,7 @@ struct LibraryView: View {
     @EnvironmentObject private var cleaner: TextCleaner
 
     @Binding var path: [UUID]
+    @Binding var showVoice: Bool
 
     @State private var isImporting = false
     @State private var importError: String?
@@ -56,8 +57,17 @@ struct LibraryView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("Library")
+        .navigationTitle("ReadAloud")
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    showVoice = true
+                } label: {
+                    Image(systemName: speech.isReady ? "waveform.circle.fill" : "waveform")
+                }
+                .accessibilityLabel("Voice settings")
+            }
+
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     addActions
@@ -120,7 +130,7 @@ struct LibraryView: View {
     private func saveAudio(_ article: Article) {
         let chunks = ReadingText.chunks(from: library.text(for: article))
         if !speech.isReady {
-            speech.exportError = "The voice is not loaded yet. Check the Voice tab, then swipe again."
+            speech.exportError = "The voice is not loaded yet. Check Voice settings, then swipe again."
         } else if speech.export != nil || cleaner.job != nil {
             speech.exportError = "ReadAloud is busy with another article. Swipe again when it finishes."
         } else if chunks.isEmpty {
@@ -188,7 +198,7 @@ struct LibraryView: View {
 
 #Preview {
     NavigationStack {
-        LibraryView(path: .constant([UUID]()))
+        LibraryView(path: .constant([UUID]()), showVoice: .constant(false))
             .environmentObject(LibraryStore())
             .environmentObject(SpeechController())
             .environmentObject(TextCleaner())

@@ -3,8 +3,6 @@ import SwiftUI
 struct VoiceSettingsView: View {
     @EnvironmentObject private var speech: SpeechController
     @Environment(\.dismiss) private var dismiss
-    /// True as the reader's sheet, false as the Voice tab.
-    @Environment(\.isPresented) private var isPresented
 
     var body: some View {
         NavigationStack {
@@ -14,12 +12,10 @@ struct VoiceSettingsView: View {
                 safariInstructions
             }
             .navigationTitle("Voice")
-            .navigationBarTitleDisplayMode(isPresented ? .inline : .large)
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if isPresented {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Done") { dismiss() }
-                    }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }
                 }
             }
         }
@@ -121,7 +117,7 @@ struct VoiceSettingsView: View {
             instruction(1, "Enable ReadAloud in Settings → Apps → Safari → Extensions, and allow access to the website.")
             instruction(2, "Open an article in Safari and tap ReadAloud in the toolbar's extensions menu.")
             instruction(3, "Tap Open in ReadAloud. The article is saved in the library.")
-            instruction(4, "If Safari cannot hand it over, copy the link and use + → Open web page in the Library.")
+            instruction(4, "If Safari cannot hand it over, copy the link and use + → Open web page.")
         }
     }
 

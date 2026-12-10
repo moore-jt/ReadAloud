@@ -5,30 +5,20 @@ struct ContentView: View {
     @EnvironmentObject private var speech: SpeechController
 
     @State private var path: [UUID] = []
-    @State private var tab = AppTab.library
-
-    private enum AppTab {
-        case library, voice
-    }
+    @State private var showVoice = false
 
     var body: some View {
-        TabView(selection: $tab) {
-            Tab("Library", systemImage: "books.vertical", value: AppTab.library) {
-                NavigationStack(path: $path) {
-                    LibraryView(path: $path)
-                        .safeAreaInset(edge: .bottom) { miniPlayer }
-                        .navigationDestination(for: UUID.self) { id in
-                            // A new article gets a fresh reader and web view.
-                            ReaderView(articleID: id)
-                                .id(id)
-                        }
+        NavigationStack(path: $path) {
+            LibraryView(path: $path, showVoice: $showVoice)
+                .safeAreaInset(edge: .bottom) { miniPlayer }
+                .navigationDestination(for: UUID.self) { id in
+                    // A new article gets a fresh reader and web view.
+                    ReaderView(articleID: id)
+                        .id(id)
                 }
-            }
-
-            Tab("Voice", systemImage: "waveform", value: AppTab.voice) {
-                VoiceSettingsView()
-                    .safeAreaInset(edge: .bottom) { miniPlayer }
-            }
+        }
+        .sheet(isPresented: $showVoice) {
+            VoiceSettingsView()
         }
         .alert("Audio problem", isPresented: Binding(
             get: { speech.exportError != nil },
@@ -65,7 +55,6 @@ struct ContentView: View {
             return
         }
 
-        tab = .library
         path = [article.id]
     }
 
@@ -77,7 +66,6 @@ struct ContentView: View {
            let article = library.article(id) {
             HStack(spacing: 8) {
                 Button {
-                    tab = .library
                     path = [id]
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
