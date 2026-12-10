@@ -19,7 +19,11 @@ env:
 
 jobs:
   bundle:
-    runs-on: macos-26-intel
+    # Must be an arm64 runner: download_models.py depends on torch==2.6.0, which
+    # publishes no macOS x86_64 wheel, so the Intel image fails to resolve it.
+    # Nothing here needs Xcode 26 (the models are not compiled), so the larger
+    # arm64 macos-15 pool is enough and queues far less than macos-26.
+    runs-on: macos-15
     timeout-minutes: 120
 
     steps:
