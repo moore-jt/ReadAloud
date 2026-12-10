@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "ReadAloud",
+  "name": "Lectern",
   "version": "0.4.0",
-  "description": "Send the current Safari article to ReadAloud for on-device speech.",
+  "description": "Send the current Safari article to Lectern for on-device speech.",
   "permissions": [
     "activeTab",
     "tabs",
@@ -14,7 +14,7 @@
     "https://*/*"
   ],
   "action": {
-    "default_title": "Read with ReadAloud",
+    "default_title": "Read with Lectern",
     "default_popup": "popup.html"
   },
   "content_scripts": [

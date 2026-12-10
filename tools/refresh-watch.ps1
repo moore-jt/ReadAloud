@@ -192,7 +192,7 @@ $today = (Get-Date).ToString('yyyy-MM-dd')
 $alreadyNotified = ($state.LastNotifiedDate -eq $today -and $state.LastNotifiedLevel -eq $level)
 
 if ($Test) {
-    Show-Notice -Title 'ReadAloud refresh check' -Message ("Test notification. {0}h until the signing profile expires." -f $hoursText) -Level 'Info'
+    Show-Notice -Title 'Lectern refresh check' -Message ("Test notification. {0}h until the signing profile expires." -f $hoursText) -Level 'Info'
 }
 elseif ($level -eq 'none') {
     Write-Log 'Nothing to do; expiry is more than 72h away.'
@@ -203,13 +203,13 @@ elseif ($alreadyNotified) {
 else {
     switch ($level) {
         'expired' {
-            Show-Notice -Title 'ReadAloud has expired' -Message 'Plug in the iPhone and reinstall from Sideloadly to sign it again.' -Level 'Error'
+            Show-Notice -Title 'Lectern has expired' -Message 'Plug in the iPhone and reinstall from Sideloadly to sign it again.' -Level 'Error'
         }
         'urgent' {
-            Show-Notice -Title 'ReadAloud expires today' -Message ("{0}h left. Plug in the iPhone now so Sideloadly can refresh it." -f $hoursText) -Level 'Error'
+            Show-Notice -Title 'Lectern expires today' -Message ("{0}h left. Plug in the iPhone now so Sideloadly can refresh it." -f $hoursText) -Level 'Error'
         }
         'warn' {
-            Show-Notice -Title 'ReadAloud needs a refresh' -Message ("{0}h left. Plug in the iPhone so Sideloadly can refresh it." -f $hoursText) -Level 'Warning'
+            Show-Notice -Title 'Lectern needs a refresh' -Message ("{0}h left. Plug in the iPhone so Sideloadly can refresh it." -f $hoursText) -Level 'Warning'
         }
     }
     $state.LastNotifiedDate = $today

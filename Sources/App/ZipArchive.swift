@@ -13,7 +13,7 @@ enum ZipError: LocalizedError {
         case .corrupt:
             return "The archive is damaged or incomplete."
         case .unsupported(let feature):
-            return "This archive uses \(feature), which ReadAloud does not unpack."
+            return "This archive uses \(feature), which Lectern does not unpack."
         }
     }
 }

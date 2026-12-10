@@ -74,7 +74,7 @@ targets:
     info:
       path: Config/App-Info.plist
       properties:
-        CFBundleDisplayName: ReadAloud
+        CFBundleDisplayName: Lectern
         CFBundleShortVersionString: "0.5.0"
         CFBundleVersion: "7"
         UILaunchScreen: {}
@@ -118,7 +118,7 @@ targets:
     info:
       path: Config/Safari-Info.plist
       properties:
-        CFBundleDisplayName: ReadAloud
+        CFBundleDisplayName: Lectern
         CFBundleShortVersionString: "0.5.0"
         CFBundleVersion: "7"
         NSExtension:

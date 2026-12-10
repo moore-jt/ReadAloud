@@ -1,4 +1,4 @@
-# ReadAloud — 0.5.0
+# Lectern: Offline Read Aloud — 0.5.0
 
 An on-device reader for iPhone. It reads Safari articles, PDFs, Word documents
 and pasted text aloud with Kokoro-82M, one sentence at a time, and keeps your
@@ -37,7 +37,7 @@ New in 0.5.0:
   the app crashes. 0.5.0 targets this.
 
 Features: playback with lock screen controls; a Safari popup with an **Open in
-ReadAloud** button; **+ → Open web page** to browse inside the app; **Text** and
+Lectern** button; **+ → Open web page** to browse inside the app; **Text** and
 **Original** views for articles with a web address. Check the extension scripts
 with `node tools/check-extension.js`. There is no Swift toolchain on the Windows
 machine, so CI is the first compile signal.
@@ -128,7 +128,7 @@ first error, not the whole log.
 5. Start. If iOS blocks the app, go to **Settings → General → VPN & Device
    Management**, trust your developer certificate, then enable **Developer
    Mode** under **Settings → Privacy & Security** and restart.
-6. Launch ReadAloud once.
+6. Launch Lectern once.
 
 The free signature lasts **7 days**. Sideloadly can re-install weekly; SideStore
 can refresh on-device over Wi-Fi (see below).
@@ -151,20 +151,20 @@ the preferred handoff is lost.
 
 ## 3. Enable the Safari extension
 
-1. **Settings → Apps → Safari → Extensions → ReadAloud** and turn it on.
-2. In Safari, open an article and tap **ReadAloud** in the toolbar's extensions menu.
+1. **Settings → Apps → Safari → Extensions → Lectern** and turn it on.
+2. In Safari, open an article and tap **Lectern** in the toolbar's extensions menu.
 3. Allow the extension access to the website when Safari asks.
-4. In the popup, tap **Open in ReadAloud**.
+4. In the popup, tap **Open in Lectern**.
 
 ## 4. Run the Phase 1 test
 
-1. Launch ReadAloud → tap the waveform button → **Load Kokoro voice**. Nothing is
+1. Launch Lectern → tap the waveform button → **Load Kokoro voice**. Nothing is
    downloaded: the model is inside the app, and the first load compiles it for Core
    ML, which takes a few minutes. Keep the app open.
 2. Tap **Speak test sentence**. You should hear Kokoro within roughly a second of
    tapping after warmup. Then pick another voice in the **Voice** list — the same
    sentence should immediately come back in the new voice.
-3. Open an article in Safari → tap ReadAloud → **Open in ReadAloud**. The article
+3. Open an article in Safari → tap Lectern → **Open in Lectern**. The article
    opens in the reader and is saved in the library. The footer under the library list
    says which handoff was used: App Group, URL fetch or manual paste.
 4. In the reader, tap **play**. The current sentence is highlighted and the view
@@ -176,7 +176,7 @@ the preferred handoff is lost.
    files are refused with a message.
 
 If the Safari handoff fails, use **+ → Paste text from clipboard**: copy the
-article text in Safari, return to ReadAloud, and use the menu. The system may ask
+article text in Safari, return to Lectern, and use the menu. The system may ask
 for paste permission.
 
 Why not a pasteboard handoff? `UIPasteboard.general` cannot be written from a
@@ -210,7 +210,7 @@ PC (iLoader/AltServer flow), the **LocalDevVPN** app from the App Store, and
 Developer Mode. Once set up:
 
 1. Connect to Wi-Fi and LocalDevVPN.
-2. Open SideStore → **My Apps** → tap the days counter next to ReadAloud →
+2. Open SideStore → **My Apps** → tap the days counter next to Lectern →
    **Refresh**.
 3. Keep the same bundle ID and Apple ID so the library survives.
 
@@ -260,7 +260,7 @@ task only makes a missed deadline loud instead of silent. Enabling iTunes
   the app itself.
 - Playback uses the Kokoro package's `StreamingSpeechPlayer`, which splits text
   into ~160-character segments, keeps at most two segments scheduled, and plays
-  gaplessly through `AVAudioEngine`. ReadAloud feeds it one sentence at a time so
+  gaplessly through `AVAudioEngine`. Lectern feeds it one sentence at a time so
   highlighting and position are exact; sentences are synthesised separately, so a
   short gap between them is expected.
 - The reader saves the current sentence index. The library index is rewritten on

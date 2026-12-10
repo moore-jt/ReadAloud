@@ -267,7 +267,7 @@ struct ReaderView: View {
             if let export = speech.export, export.articleID == articleID {
                 HStack {
                     ProgressView(value: export.progress) {
-                        Text("Preparing audio… keep ReadAloud on screen")
+                        Text("Preparing audio… keep Lectern on screen")
                             .font(.footnote)
                     }
                     Button("Cancel") {
@@ -281,7 +281,7 @@ struct ReaderView: View {
             if let job = cleaner.job, job.articleID == articleID {
                 HStack {
                     ProgressView(value: job.progress) {
-                        Text("\(job.status). Keep ReadAloud open.")
+                        Text("\(job.status). Keep Lectern open.")
                             .font(.footnote)
                     }
                     Button("Cancel") {

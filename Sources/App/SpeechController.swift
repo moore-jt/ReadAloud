@@ -70,7 +70,7 @@ final class SpeechController: ObservableObject {
         repeating: "This is a representative sentence for a long article. ",
         count: 8
     )
-    private static let testText = "Hello from ReadAloud. Kokoro is running locally on this iPhone, with no server and no cloud voice."
+    private static let testText = "Hello from Lectern. Kokoro is running locally on this iPhone, with no server and no cloud voice."
 
     /// Saves the reading position. Set once by the root view, so it keeps
     /// working while the screen is locked.

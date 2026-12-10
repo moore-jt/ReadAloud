@@ -114,9 +114,9 @@ struct VoiceSettingsView: View {
 
     private var safariInstructions: some View {
         Section("Safari handoff") {
-            instruction(1, "Enable ReadAloud in Settings → Apps → Safari → Extensions, and allow access to the website.")
-            instruction(2, "Open an article in Safari and tap ReadAloud in the toolbar's extensions menu.")
-            instruction(3, "Tap Open in ReadAloud. The article is saved in the library.")
+            instruction(1, "Enable Lectern in Settings → Apps → Safari → Extensions, and allow access to the website.")
+            instruction(2, "Open an article in Safari and tap Lectern in the toolbar's extensions menu.")
+            instruction(3, "Tap Open in Lectern. The article is saved in the library.")
             instruction(4, "If Safari cannot hand it over, copy the link and use + → Open web page.")
         }
     }

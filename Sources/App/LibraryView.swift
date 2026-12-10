@@ -57,7 +57,8 @@ struct LibraryView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("ReadAloud")
+        .navigationTitle("Lectern")
+        .navigationSubtitle("Offline Read Aloud")
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button {
@@ -132,7 +133,7 @@ struct LibraryView: View {
         if !speech.isReady {
             speech.exportError = "The voice is not loaded yet. Check Voice settings, then swipe again."
         } else if speech.export != nil || cleaner.job != nil {
-            speech.exportError = "ReadAloud is busy with another article. Swipe again when it finishes."
+            speech.exportError = "Lectern is busy with another article. Swipe again when it finishes."
         } else if chunks.isEmpty {
             speech.exportError = "The saved text for this article is missing."
         } else {
