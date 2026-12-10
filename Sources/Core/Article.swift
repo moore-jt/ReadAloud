@@ -15,6 +15,10 @@ struct Article: Identifiable, Codable, Hashable {
     var sentenceCount: Int
     /// Start time of each sentence in the saved audio file; nil without one.
     var audioStarts: [Double]?
+    /// Set when playback reaches the end; moving the position clears it.
+    var finished: Bool?
+
+    var isFinished: Bool { finished == true }
 
     var displayTitle: String {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -45,6 +49,7 @@ struct Article: Identifiable, Codable, Hashable {
 
     var progressLabel: String {
         let characters = "\(characterCount.formatted()) characters"
+        if isFinished { return "Finished · \(characters)" }
         guard sentenceCount > 0, position > 0 else { return characters }
 
         let clamped = min(position, sentenceCount)

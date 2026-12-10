@@ -10,23 +10,39 @@ and DRM-free books aloud with a good local voice. All speech runs on the iPhone.
 
 ## Next step
 
-**Committed, not pushed, never compiled:** (1) browsing in the reader's Original tab and tapping
-Text now loads the new page; (2) Play starts after the first sentence while the rest
-renders, and the voice loads at launch. Needs a push and CI build. On the phone, test
-locking while it is still preparing.
+**Waiting on the user:** install `dist/0.5.0-cleanup/ReadAloud-unsigned.ipa` with
+Sideloadly, then:
 
-**Pushed, awaiting CI and the phone:** the [text cleanup fix](#text-cleanup-fix): step 1,
-the part counts from step 2, and the web paragraph fix. Next: install the build,
-re-import a web article, then run **Clean up text** and note the counts.
+1. Re-import the web article that showed "end.Next" in the in-app browser.
+2. Import a messy PDF and check the [automatic cleanup](#text-cleanup-fix).
+3. Run **Clean up text** and report the changed / unchanged / rejected counts. Those
+   decide the rest of the model fix (step 2 below).
+4. Run the phone test below.
 
-**Before that, waiting on the user:** install `dist/0.5.0/ReadAloud-unsigned.ipa` with
-Sideloadly and run the phone test below.
+### Series (written 2026-12-10, on `ui-refresh`)
+
+Ordered sets of articles that play one after another, saved in `series.json`.
+Long-press an article to add it; a series can also auto-add new articles by website or
+title words. Series audio is prepared while the app is on screen. **Delete finished
+articles** (Settings, off by default) removes any article that plays to the end.
+
+Phone tests once it builds:
+
+1. Play a two-article series and lock the phone. The second article must start.
+2. Leave the app open with unprepared series articles; they prepare one at a time.
+3. Lock the phone during that preparation. It must not crash.
+4. Turn on Delete finished articles and let one finish. It leaves the library.
+5. Run **Clean up text**. It replaces the article's text (no copy, no undo) and
+   deletes its saved audio.
 
 ### State on 2026-12-10
 
-- `main` holds 0.5.0 (speed slider, saved audio, text cleanup, play-from-rendered-audio,
-  locked-phone fix). **It builds** (run `48492740146`, commit `85e76ad`), including the
-  "MLX is linked twice" check. Nothing in it has run on the phone yet.
+- `main` at `18d5f1c` is pushed and **builds** (run `48619075796`). It adds the text
+  cleanup fix, the web paragraph fix, following in-app browsing (Original tab → Text
+  loads the new page), and Play starting after the first sentence. None of these has
+  run on the phone.
+- An earlier 0.5.0 build was tried on the phone: model cleanup changed nothing, and web
+  text ran sentences together. Other results were not reported.
 - Tag `v0.4.2` is the last version known to work on the phone (screen on).
 - The repo is public since 2026-12-10, after GitHub billing blocked the private build.
 

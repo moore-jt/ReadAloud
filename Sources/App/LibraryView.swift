@@ -11,6 +11,10 @@ struct LibraryView: View {
     @State private var isImporting = false
     @State private var importError: String?
     @State private var isBrowsing = false
+    @State private var showSeries = false
+    /// The article waiting to go into a series that is being named.
+    @State private var newSeriesArticle: UUID?
+    @State private var newSeriesName = ""
 
     var body: some View {
         List {
@@ -41,6 +45,7 @@ struct LibraryView: View {
                                 .tint(.accentColor)
                             }
                         }
+                        .contextMenu { seriesMenu(article) }
                     }
                     .onDelete(perform: delete)
                 }
@@ -66,7 +71,16 @@ struct LibraryView: View {
                 } label: {
                     Image(systemName: speech.isReady ? "waveform.circle.fill" : "waveform")
                 }
-                .accessibilityLabel("Voice settings")
+                .accessibilityLabel("Settings")
+            }
+
+            ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    showSeries = true
+                } label: {
+                    Image(systemName: "list.bullet")
+                }
+                .accessibilityLabel("Series")
             }
 
             ToolbarItem(placement: .topBarTrailing) {
@@ -90,6 +104,19 @@ struct LibraryView: View {
                     path = [article.id]
                 }
             }
+        }
+        .sheet(isPresented: $showSeries) {
+            SeriesListView()
+        }
+        .alert("New series", isPresented: Binding(
+            get: { newSeriesArticle != nil },
+            set: { presented in if !presented { newSeriesArticle = nil } }
+        )) {
+            TextField("Name", text: $newSeriesName)
+            Button("Create") {
+                library.addSeries(named: newSeriesName, with: newSeriesArticle)
+            }
+            Button("Cancel", role: .cancel) {}
         }
         .fileImporter(
             isPresented: $isImporting,
@@ -128,11 +155,35 @@ struct LibraryView: View {
         }
     }
 
+    private func seriesMenu(_ article: Article) -> some View {
+        Menu {
+            ForEach(library.series) { series in
+                Toggle(series.name, isOn: Binding(
+                    get: { series.articleIDs.contains(article.id) },
+                    set: { isMember in
+                        var changed = series
+                        changed.articleIDs.removeAll { $0 == article.id }
+                        if isMember { changed.articleIDs.append(article.id) }
+                        library.update(changed)
+                    }
+                ))
+            }
+            Button {
+                newSeriesName = ""
+                newSeriesArticle = article.id
+            } label: {
+                Label("New series…", systemImage: "plus")
+            }
+        } label: {
+            Label("Add to series", systemImage: "text.badge.plus")
+        }
+    }
+
     private func saveAudio(_ article: Article) {
         let chunks = ReadingText.chunks(from: library.text(for: article))
         if !speech.isReady {
             speech.exportError = "The voice is not loaded yet. Check Voice settings, then swipe again."
-        } else if speech.export != nil || cleaner.job != nil {
+        } else if (speech.export != nil && !speech.isAutoExport) || cleaner.job != nil {
             speech.exportError = "Lectern is busy with another article. Swipe again when it finishes."
         } else if chunks.isEmpty {
             speech.exportError = "The saved text for this article is missing."

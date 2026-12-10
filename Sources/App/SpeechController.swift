@@ -47,6 +47,10 @@ final class SpeechController: ObservableObject {
     @Published private(set) var hasFinished = false
     @Published private(set) var pendingImport: ImportPayload?
     @Published private(set) var export: Export?
+    /// The running export was started to get a series ready, not by the user.
+    @Published private(set) var isAutoExport = false
+    /// The series being played through, if any.
+    @Published private(set) var seriesID: UUID?
     @Published var exportError: String?
     /// Set while the open article plays from its saved file instead of the model.
     @Published private(set) var filePlayer: AVAudioPlayer?
@@ -75,9 +79,14 @@ final class SpeechController: ObservableObject {
     /// Saves the reading position. Set once by the root view, so it keeps
     /// working while the screen is locked.
     var onPositionChange: ((UUID, Int) -> Void)?
+    /// An article played to its end. Set by the root view, like the above.
+    var onFinished: ((UUID) -> Void)?
+    private weak var seriesLibrary: LibraryStore?
 
     private var tts: KokoroTTS?
     private var exportTask: Task<Void, Never>?
+    /// Cancelled or failed exports that must not restart by themselves.
+    private var skippedExports: Set<UUID> = []
     /// Sentences the running export has finished. nil means nothing to say.
     private var readySentences: [Int: URL?] = [:]
     private var sentencePlayer: AVAudioPlayer?
@@ -217,6 +226,8 @@ final class SpeechController: ObservableObject {
         }
 
         pause()
+        // Opening some other article leaves the series.
+        seriesID = nil
         articleID = id
         articleTitle = title
         chunks = newChunks
@@ -346,6 +357,8 @@ final class SpeechController: ObservableObject {
             return
         }
 
+        // Someone is listening now, so other requests must not cancel it.
+        isAutoExport = false
         configureAudioSession()
         isTestPlayback = false
         isPlaying = true
@@ -399,6 +412,7 @@ final class SpeechController: ObservableObject {
             hasFinished = true
             updateNowPlaying()
             detail = "Finished the article."
+            if let articleID { onFinished?(articleID) }
         }
     }
 
@@ -424,8 +438,29 @@ final class SpeechController: ObservableObject {
         if wasPlaying { playSavedAudio(loaded, offset: offset) }
     }
 
-    func exportAudio(_ article: Article, chunks: [String], into library: LibraryStore) {
+    func exportAudio(
+        _ article: Article,
+        chunks: [String],
+        into library: LibraryStore,
+        auto: Bool = false,
+        thenPlay: Bool = false
+    ) {
+        // Asking for the article already being prepared keeps its progress.
+        if !auto, isAutoExport, export?.articleID == article.id {
+            isAutoExport = false
+            if thenPlay { play() }
+            return
+        }
+        // The user's request goes ahead of series preparation.
+        if !auto, let running = stopAutoExport() {
+            Task {
+                await running.value
+                exportAudio(article, chunks: chunks, into: library, thenPlay: thenPlay)
+            }
+            return
+        }
         guard let tts, isReady, export == nil, !chunks.isEmpty else { return }
+        isAutoExport = auto
         // Saving some other article leaves the current one playing.
         if articleID == article.id || isTestPlayback { pause() }
         readySentences = [:]
@@ -467,6 +502,7 @@ final class SpeechController: ObservableObject {
             } catch {
                 if articleID == article.id { pause() }
                 if !Task.isCancelled {
+                    skippedExports.insert(article.id)
                     exportError = "Could not save the audio: \(error.localizedDescription)"
                 }
             }
@@ -476,9 +512,12 @@ final class SpeechController: ObservableObject {
             export = nil
             UIApplication.shared.isIdleTimerDisabled = false
         }
+        // Playback starts as soon as the first sentence is ready.
+        if thenPlay, articleID == article.id { play() }
     }
 
     func cancelExport() {
+        if let id = export?.articleID { skippedExports.insert(id) }
         if export?.articleID == articleID { pause() }
         exportTask?.cancel()
     }
@@ -524,6 +563,93 @@ final class SpeechController: ObservableObject {
         hasFinished = true
         updateNowPlaying()
         detail = "Finished the article."
+        if let articleID { onFinished?(articleID) }
+    }
+
+    // MARK: - Series
+
+    /// Plays a series from the given article, or from the first unfinished one.
+    func play(_ series: Series, from start: UUID? = nil, in library: LibraryStore) {
+        let id = start
+            ?? series.next(after: nil) { library.isReadyToPlay($0) }
+            // Everything has been heard, so start over.
+            ?? series.next(after: nil) { library.article($0)?.audioStarts != nil }
+        guard let id, let article = library.article(id), article.audioStarts != nil else { return }
+        seriesLibrary = library
+
+        let chunks = ReadingText.chunks(from: library.text(for: article))
+        pause()
+        prepare(
+            articleID: id,
+            title: article.displayTitle,
+            chunks: chunks,
+            startIndex: article.isFinished ? 0 : article.position
+        )
+        seriesID = series.id
+        useSavedAudio(library.audioURL(for: article), starts: article.audioStarts)
+        if article.isFinished { currentIndex = 0 }
+        play()
+    }
+
+    /// Moves a series on and applies the delete setting. Returns the article
+    /// that started playing, if any. Runs with the screen locked.
+    func finish(_ id: UUID, in library: LibraryStore) -> UUID? {
+        library.markFinished(id)
+
+        var next: UUID?
+        if let series = library.series.first(where: { $0.id == seriesID }),
+           let upNext = series.next(after: id, where: { library.isReadyToPlay($0) }) {
+            play(series, from: upNext, in: library)
+            next = upNext
+        }
+
+        if UserDefaults.standard.bool(forKey: "deleteFinished") {
+            if export?.articleID == id { cancelExport() }
+            forget(id)
+            library.delete(id)
+        }
+        return next
+    }
+
+    /// Drops the article from the player, if it is the one loaded.
+    func forget(_ id: UUID) {
+        if articleID == id { unload() }
+    }
+
+    private func unload() {
+        pause()
+        filePlayer = nil
+        articleID = nil
+        seriesID = nil
+        chunks = []
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+    }
+
+    /// Saves audio for the next series article that lacks it. Does nothing
+    /// while the voice is busy.
+    func prepareSeriesAudio(in library: LibraryStore, unless busy: Bool) {
+        guard !busy, isReady, export == nil, !isTestPlayback,
+              UIApplication.shared.applicationState == .active
+        else { return }
+
+        for id in library.series.flatMap(\.articleIDs) where !skippedExports.contains(id) {
+            guard let article = library.article(id), article.audioStarts == nil, !article.isFinished
+            else { continue }
+            let chunks = ReadingText.chunks(from: library.text(for: article))
+            if chunks.isEmpty { continue }
+            exportAudio(article, chunks: chunks, into: library, auto: true)
+            return
+        }
+    }
+
+    /// Frees the voice for something the user asked for. The series article is
+    /// picked up again later. Returns the task to wait on, if one was stopped.
+    @discardableResult
+    func stopAutoExport() -> Task<Void, Never>? {
+        guard isAutoExport, export != nil else { return nil }
+        if export?.articleID == articleID { pause() }
+        exportTask?.cancel()
+        return exportTask
     }
 
     // MARK: - Import from Safari
@@ -658,11 +784,19 @@ final class SpeechController: ObservableObject {
         }
     }
 
+    /// "Series name · 2 of 5" while playing through a series.
+    var seriesLabel: String? {
+        guard let articleID, let series = seriesLibrary?.series.first(where: { $0.id == seriesID }),
+              let index = series.articleIDs.firstIndex(of: articleID)
+        else { return nil }
+        return "\(series.name) · \(index + 1) of \(series.articleIDs.count)"
+    }
+
     private func updateNowPlaying() {
         guard !chunks.isEmpty else { return }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [
             MPMediaItemPropertyTitle: articleTitle,
-            MPMediaItemPropertyArtist: "Sentence \(currentIndex + 1) of \(chunks.count)",
+            MPMediaItemPropertyArtist: seriesLabel ?? "Sentence \(currentIndex + 1) of \(chunks.count)",
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0
         ]
     }

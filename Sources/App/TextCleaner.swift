@@ -4,8 +4,8 @@ import MLXLLM
 import MLXLMCommon
 import UIKit
 
-/// Rewrites a messy article with a small language model on the phone and saves
-/// the result as a new article. The model downloads from Hugging Face on first
+/// Rewrites a messy article with a small language model on the phone and
+/// replaces the original with the result. The model downloads from Hugging Face on first
 /// use and is only in memory while a cleanup runs.
 @MainActor
 final class TextCleaner: ObservableObject {
@@ -28,7 +28,7 @@ final class TextCleaner: ObservableObject {
         Reply with only the repaired text.
         """
 
-    func clean(_ article: Article, in library: LibraryStore) {
+    func clean(_ article: Article, in library: LibraryStore, speech: SpeechController) {
         guard job == nil else { return }
         let text = library.text(for: article)
         job = Job(articleID: article.id, status: "Getting the cleanup model (880 MB the first time)", progress: 0)
@@ -40,15 +40,16 @@ final class TextCleaner: ObservableObject {
                 let (cleaned, report) = try await Device.withDefaultDevice(.gpu) {
                     try await rewrite(text)
                 }
-                let saved = library.add(
-                    title: "\(article.displayTitle) (cleaned)",
-                    byline: article.byline,
-                    text: cleaned,
-                    url: article.url,
-                    source: article.source
-                )
-                message = saved.map { "Saved “\($0.displayTitle)” to the library. \(report)" }
-                    ?? "The cleaned text could not be saved."
+                if cleaned == text {
+                    // Leave the saved audio alone.
+                    message = "Nothing needed changing. \(report)"
+                } else {
+                    // The player may still hold the old text and audio.
+                    speech.forget(article.id)
+                    message = library.replaceText(cleaned, for: article.id)
+                        ? "Replaced the text with the cleaned version. \(report)"
+                        : "The cleaned text could not be saved."
+                }
             } catch {
                 if !Task.isCancelled {
                     message = "Cleanup failed: \(error.localizedDescription)"

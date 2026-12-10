@@ -3,6 +3,8 @@ import SwiftUI
 struct ContentView: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var speech: SpeechController
+    @EnvironmentObject private var cleaner: TextCleaner
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var path: [UUID] = []
     @State private var showVoice = false
@@ -31,7 +33,22 @@ struct ContentView: View {
         .onChange(of: speech.pendingImport) { _, _ in
             openPendingImport()
         }
+        .onChange(of: audioQueueState) { _, _ in
+            speech.prepareSeriesAudio(in: library, unless: cleaner.job != nil)
+        }
         .onAppear {
+            speech.onFinished = { [library, speech] id in
+                MainActor.assumeIsolated {
+                    let next = speech.finish(id, in: library)
+                    // An open reader follows the series, or closes if its article is gone.
+                    guard path.last == id else { return }
+                    if let next {
+                        path = [next]
+                    } else if library.article(id) == nil {
+                        path = []
+                    }
+                }
+            }
             speech.onPositionChange = { [library] id, index in
                 MainActor.assumeIsolated { library.setPosition(index, for: id) }
             }
@@ -39,6 +56,19 @@ struct ContentView: View {
             openPendingImport()
             speech.loadModel()
         }
+    }
+
+    /// Anything that can free the voice or give it more to prepare.
+    private var audioQueueState: [AnyHashable] {
+        [
+            speech.isReady,
+            speech.isPlaying,
+            speech.export?.articleID,
+            cleaner.job == nil,
+            scenePhase == .active,
+            library.series.flatMap(\.articleIDs),
+            library.articles.filter { $0.audioStarts != nil }.count
+        ]
     }
 
     private func openPendingImport() {
@@ -72,7 +102,7 @@ struct ContentView: View {
                         Text(article.displayTitle)
                             .font(.subheadline.weight(.semibold))
                             .lineLimit(1)
-                        Text("Sentence \(speech.currentIndex + 1) of \(speech.chunks.count)")
+                        Text(speech.seriesLabel ?? "Sentence \(speech.currentIndex + 1) of \(speech.chunks.count)")
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)
                     }

@@ -59,8 +59,13 @@ struct ReaderView: View {
             await load()
         }
         .onChange(of: article?.audioStarts) { _, _ in
-            guard !isLoading else { return }
+            // A series may have moved the player on to another article.
+            guard !isLoading, speech.articleID == articleID else { return }
             useSavedAudio()
+        }
+        // Cleanup replaces the text, so read it again when it finishes.
+        .onChange(of: cleaner.job == nil) { _, idle in
+            if idle { Task { await load() } }
         }
         .onChange(of: showOriginal) { _, original in
             if !original { followPage() }
@@ -97,11 +102,15 @@ struct ReaderView: View {
         Menu {
             Button {
                 speech.pause()
-                cleaner.clean(article, in: library)
+                Task {
+                    // The voice and the cleanup model must not run together.
+                    while let running = speech.stopAutoExport() { await running.value }
+                    cleaner.clean(article, in: library, speech: speech)
+                }
             } label: {
                 Label("Clean up text", systemImage: "wand.and.sparkles")
             }
-            .disabled(cleaner.job != nil || speech.export != nil)
+            .disabled(cleaner.job != nil || isVoiceBusy)
 
             if article.audioStarts == nil {
                 Button {
@@ -113,7 +122,7 @@ struct ReaderView: View {
                 } label: {
                     Label(speech.isReady ? "Save as audio" : "Load the voice to save audio", systemImage: "square.and.arrow.down")
                 }
-                .disabled(speech.export != nil || speech.isLoadingModel || cleaner.job != nil)
+                .disabled(isVoiceBusy || speech.isLoadingModel || cleaner.job != nil)
             } else {
                 ShareLink(item: library.audioURL(for: article)) {
                     Label("Share audio file", systemImage: "square.and.arrow.up")
@@ -325,9 +334,7 @@ struct ReaderView: View {
                         if speech.filePlayer != nil || isPreparingThis {
                             speech.togglePlayback()
                         } else if let article {
-                            // Playback starts as soon as the first sentence is ready.
-                            speech.exportAudio(article, chunks: chunks, into: library)
-                            speech.play()
+                            speech.exportAudio(article, chunks: chunks, into: library, thenPlay: true)
                         }
                     } label: {
                         Image(systemName: speech.isPlaying ? "pause.circle.fill" : "play.circle.fill")
@@ -335,7 +342,7 @@ struct ReaderView: View {
                     }
                     .disabled(
                         !speech.canPlay || speech.articleID != articleID
-                            || (speech.filePlayer == nil && !isPreparingThis && (speech.export != nil || cleaner.job != nil))
+                            || (speech.filePlayer == nil && !isPreparingThis && (isVoiceBusy || cleaner.job != nil))
                     )
                     .accessibilityLabel(speech.isPlaying ? "Pause" : "Play")
 
@@ -385,6 +392,11 @@ struct ReaderView: View {
         .accessibilityValue(speedText(speech.speed))
     }
 
+    /// Series preparation gives way, so it does not count.
+    private var isVoiceBusy: Bool {
+        speech.export != nil && !speech.isAutoExport
+    }
+
     private var isPreparingThis: Bool {
         speech.export?.articleID == articleID
     }
@@ -423,6 +435,8 @@ struct ReaderView: View {
             ReadingText.chunks(from: text)
         }.value
 
+        // A series can move on while the text is being split.
+        guard !Task.isCancelled else { return }
         chunks = computed
         speech.prepare(
             articleID: articleID,

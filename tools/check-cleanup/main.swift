@@ -1,4 +1,4 @@
-// Run by CI: swiftc Sources/App/CleanupText.swift Sources/Core/ReadingText.swift Sources/Core/TidyText.swift tools/check-cleanup/main.swift
+// Run by CI: swiftc Sources/App/CleanupText.swift Sources/Core/ReadingText.swift Sources/Core/TidyText.swift Sources/Core/Series.swift tools/check-cleanup/main.swift
 
 import Foundation
 
@@ -50,5 +50,20 @@ check(tidy(pdf, pdf: true) == "The text goes on and on.", "page numbers and head
 check(tidy("It ended.\n\nNext page.", pdf: true) == "It ended.\n\nNext page.", "PDF paragraph breaks stay")
 check(tidy("Born in\n1984") == "Born in 1984", "other sources keep bare numbers")
 check(tidy(tidy(pdf, pdf: true), pdf: true) == tidy(pdf, pdf: true), "tidying twice changes nothing")
+
+let rules = Series(name: "News", site: "https://www.Example.com/news", titleWords: "art, weekly digest")
+check(rules.matches(title: "Anything", host: "example.com"), "the site rule matches")
+check(rules.matches(title: "Anything", host: "blog.example.com"), "and its subdomains")
+check(!rules.matches(title: "Anything", host: "notexample.com"), "but not a look-alike")
+check(rules.matches(title: "The Art of war", host: nil), "a title word matches in any case")
+check(rules.matches(title: "My Weekly Digest: May", host: nil), "a phrase matches")
+check(!rules.matches(title: "Start here", host: nil), "part of a word does not")
+check(!Series(name: "Empty", titleWords: " , ").matches(title: "Anything", host: "example.com"), "no rule matches nothing")
+
+let ids = [UUID(), UUID(), UUID()]
+let queue = Series(name: "Queue", articleIDs: ids)
+check(queue.next(after: nil, where: { _ in true }) == ids[0], "a series starts at the top")
+check(queue.next(after: ids[0], where: { $0 != ids[1] }) == ids[2], "unplayable articles are skipped")
+check(queue.next(after: ids[2], where: { _ in true }) == nil, "it stops at the end")
 
 print("cleanup checks passed")

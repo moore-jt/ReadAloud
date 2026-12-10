@@ -3,15 +3,21 @@ import SwiftUI
 struct VoiceSettingsView: View {
     @EnvironmentObject private var speech: SpeechController
     @Environment(\.dismiss) private var dismiss
+    @AppStorage("deleteFinished") private var deleteFinished = false
 
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    Toggle("Delete finished articles", isOn: $deleteFinished)
+                } footer: {
+                    Text("When an article plays to the end, remove it from the library along with its text and saved audio. This cannot be undone.")
+                }
                 voiceSection
                 voicePicker
                 safariInstructions
             }
-            .navigationTitle("Voice")
+            .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
