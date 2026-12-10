@@ -12,11 +12,13 @@ final class LibraryStore: ObservableObject {
 
     private let indexURL: URL
     private let bodiesDirectory: URL
+    private let audioDirectory: URL
 
     init(directory: URL? = nil) {
         let base = directory ?? Self.defaultDirectory()
         indexURL = base.appendingPathComponent("library.json")
         bodiesDirectory = base.appendingPathComponent("Articles", isDirectory: true)
+        audioDirectory = base.appendingPathComponent("Audio", isDirectory: true)
         try? FileManager.default.createDirectory(at: bodiesDirectory, withIntermediateDirectories: true)
         load()
     }
@@ -79,12 +81,39 @@ final class LibraryStore: ObservableObject {
         saveIndex()
     }
 
+    /// One folder per article, so the shared file can be named after it.
+    func audioURL(for article: Article) -> URL {
+        let name = article.displayTitle
+            .components(separatedBy: CharacterSet(charactersIn: "/\\:\n"))
+            .joined(separator: " ")
+            .prefix(60)
+        return audioFolder(for: article.id).appendingPathComponent("\(name).m4a")
+    }
+
+    func attachAudio(from file: URL, starts: [Double], to id: UUID) throws {
+        guard let slot = articles.firstIndex(where: { $0.id == id }) else { return }
+        let destination = audioURL(for: articles[slot])
+        try FileManager.default.createDirectory(at: audioFolder(for: id), withIntermediateDirectories: true)
+        try? FileManager.default.removeItem(at: destination)
+        try FileManager.default.moveItem(at: file, to: destination)
+        articles[slot].audioStarts = starts
+        saveIndex()
+    }
+
+    func removeAudio(for id: UUID) {
+        guard let slot = articles.firstIndex(where: { $0.id == id }) else { return }
+        try? FileManager.default.removeItem(at: audioFolder(for: id))
+        articles[slot].audioStarts = nil
+        saveIndex()
+    }
+
     func delete(at offsets: IndexSet) {
         let ids = offsets.compactMap { articles.indices.contains($0) ? articles[$0].id : nil }
         guard !ids.isEmpty else { return }
 
         for id in ids {
             try? FileManager.default.removeItem(at: bodyURL(for: id))
+            try? FileManager.default.removeItem(at: audioFolder(for: id))
         }
 
         let removed = Set(ids)
@@ -111,6 +140,10 @@ final class LibraryStore: ObservableObject {
         } catch {
             loadError = "The library could not be saved: \(error.localizedDescription)"
         }
+    }
+
+    private func audioFolder(for id: UUID) -> URL {
+        audioDirectory.appendingPathComponent(id.uuidString, isDirectory: true)
     }
 
     private func bodyURL(for id: UUID) -> URL {

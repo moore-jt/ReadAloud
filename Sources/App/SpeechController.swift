@@ -46,6 +46,22 @@ final class SpeechController: ObservableObject {
     @Published private(set) var isPlaying = false
     @Published private(set) var hasFinished = false
     @Published private(set) var pendingImport: ImportPayload?
+    @Published private(set) var export: Export?
+    @Published var exportError: String?
+    /// Set while the open article plays from its saved file instead of the model.
+    @Published private(set) var filePlayer: AVAudioPlayer?
+    @Published var speed = UserDefaults.standard.object(forKey: "playback.speed") as? Float ?? 1 {
+        didSet {
+            sink.rate = speed
+            filePlayer?.rate = speed
+            UserDefaults.standard.set(speed, forKey: "playback.speed")
+        }
+    }
+
+    struct Export: Equatable {
+        let articleID: UUID
+        var progress: Double
+    }
 
     private static let bundleDirectoryName = "KokoroRuntime"
 
@@ -59,6 +75,11 @@ final class SpeechController: ObservableObject {
     /// working while the screen is locked.
     var onPositionChange: ((UUID, Int) -> Void)?
 
+    private var tts: KokoroTTS?
+    private var exportTask: Task<Void, Never>?
+    private var sentenceStarts: [Double] = []
+    private var ticker: AnyCancellable?
+    private let fileEnd = FileEndDelegate()
     private var player: StreamingSpeechPlayer?
     private let sink = KeepAliveSpeechSink()
     private var systemObservers: Set<AnyCancellable> = []
@@ -80,7 +101,15 @@ final class SpeechController: ObservableObject {
         modelState == .ready
     }
 
+    /// Saved audio needs no model.
+    var canPlay: Bool {
+        isReady || filePlayer != nil
+    }
+
     init() {
+        sink.rate = speed
+        fileEnd.onFinish = { [weak self] in self?.savedAudioFinished() }
+
         let commands = MPRemoteCommandCenter.shared()
         register(commands.playCommand) { if !$0.isPlaying { $0.play() } }
         register(commands.pauseCommand) { $0.pause() }
@@ -148,6 +177,7 @@ final class SpeechController: ObservableObject {
                     .store(in: &cancellables)
 
                 player = streamer
+                tts = loaded
 
                 modelState = .loading("Warming up the Neural Engine")
                 detail = "Running a representative paragraph so the first article sentence is not delayed."
@@ -185,7 +215,7 @@ final class SpeechController: ObservableObject {
     }
 
     func play() {
-        guard modelState == .ready else {
+        guard canPlay else {
             detail = "Load the voice before playing."
             return
         }
@@ -202,6 +232,8 @@ final class SpeechController: ObservableObject {
     func pause() {
         player?.stop()
         sink.shutdown()
+        filePlayer?.pause()
+        ticker = nil
         isPlaying = false
         isTestPlayback = false
         updateNowPlaying()
@@ -272,8 +304,8 @@ final class SpeechController: ObservableObject {
     /// Speaks a fixed sentence without touching the article playback context,
     /// so testing the voice never disables the open reader.
     func playTestSentence() {
-        guard let player, modelState == .ready else {
-            detail = "Load the voice first."
+        guard let player, modelState == .ready, export == nil else {
+            detail = export == nil ? "Load the voice first." : "The voice is busy saving audio."
             return
         }
 
@@ -286,7 +318,17 @@ final class SpeechController: ObservableObject {
     }
 
     private func speakCurrentChunk() {
-        guard let player, modelState == .ready, chunks.indices.contains(currentIndex) else { return }
+        guard chunks.indices.contains(currentIndex) else { return }
+        if let filePlayer {
+            playSavedAudio(filePlayer)
+            return
+        }
+        guard let player, modelState == .ready else { return }
+        guard export == nil else {
+            isPlaying = false
+            detail = "The voice is busy saving audio."
+            return
+        }
 
         configureAudioSession()
         isTestPlayback = false
@@ -301,6 +343,9 @@ final class SpeechController: ObservableObject {
     }
 
     private func playerStateChanged(_ state: StreamingSpeechPlayer.State) {
+        // A late "stopped" from the voice must not stop the saved file.
+        if filePlayer != nil, !isTestPlayback { return }
+
         switch state {
         case .speaking:
             isPlaying = true
@@ -356,6 +401,96 @@ final class SpeechController: ObservableObject {
             updateNowPlaying()
             detail = "Finished the article."
         }
+    }
+
+    // MARK: - Saved audio
+
+    /// Points playback at the article's saved file, or back at the live voice
+    /// when there is none. Call after `prepare`.
+    func useSavedAudio(_ url: URL?, starts: [Double]?) {
+        if filePlayer?.url == url { return }
+        pause()
+        filePlayer = nil
+        guard let url, let starts, starts.count == chunks.count,
+              let loaded = try? AVAudioPlayer(contentsOf: url)
+        else { return }
+
+        loaded.enableRate = true
+        loaded.delegate = fileEnd
+        sentenceStarts = starts
+        filePlayer = loaded
+    }
+
+    func exportAudio(_ article: Article, chunks: [String], into library: LibraryStore) {
+        guard let tts, isReady, export == nil, !chunks.isEmpty else { return }
+        pause()
+        export = Export(articleID: article.id, progress: 0)
+        // iOS suspends the work if the screen locks.
+        UIApplication.shared.isIdleTimerDisabled = true
+
+        let voice = selectedVoice.id
+        let temporary = FileManager.default.temporaryDirectory
+            .appendingPathComponent("\(article.id.uuidString).m4a")
+        exportTask = Task {
+            do {
+                let starts = try await AudioExporter.export(
+                    chunks,
+                    to: temporary,
+                    synthesize: { text in
+                        try await runningMLXOnCPU {
+                            try await tts.synthesize(text, voice: voice)
+                        }
+                    },
+                    progress: { [weak self] value in self?.export?.progress = value }
+                )
+                try library.attachAudio(from: temporary, starts: starts, to: article.id)
+            } catch {
+                if !Task.isCancelled {
+                    exportError = "Could not save the audio: \(error.localizedDescription)"
+                }
+            }
+            try? FileManager.default.removeItem(at: temporary)
+            export = nil
+            UIApplication.shared.isIdleTimerDisabled = false
+        }
+    }
+
+    func cancelExport() {
+        exportTask?.cancel()
+    }
+
+    private func playSavedAudio(_ file: AVAudioPlayer) {
+        configureAudioSession()
+        isTestPlayback = false
+        isPlaying = true
+        hasFinished = false
+        file.currentTime = sentenceStarts[currentIndex]
+        file.rate = speed
+        file.play()
+        updateNowPlaying()
+        detail = "Playing saved audio."
+
+        ticker = Timer.publish(every: 0.25, on: .main, in: .common)
+            .autoconnect()
+            .sink { [weak self] _ in self?.followSavedAudio() }
+    }
+
+    private func followSavedAudio() {
+        guard let filePlayer, filePlayer.isPlaying else { return }
+        let now = filePlayer.currentTime + 0.05
+        let index = sentenceStarts.lastIndex { $0 <= now } ?? 0
+        if index != currentIndex {
+            currentIndex = index
+            updateNowPlaying()
+        }
+    }
+
+    private func savedAudioFinished() {
+        ticker = nil
+        isPlaying = false
+        hasFinished = true
+        updateNowPlaying()
+        detail = "Finished the article."
     }
 
     // MARK: - Import from Safari
@@ -523,6 +658,14 @@ final class SpeechController: ObservableObject {
         try? mutableDirectory.setResourceValues(values)
 
         return directory
+    }
+}
+
+private final class FileEndDelegate: NSObject, AVAudioPlayerDelegate {
+    var onFinish: (@MainActor () -> Void)?
+
+    func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        Task { @MainActor in self.onFinish?() }
     }
 }
 

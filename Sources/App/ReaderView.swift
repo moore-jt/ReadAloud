@@ -8,6 +8,7 @@ struct ReaderView: View {
 
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var speech: SpeechController
+    @EnvironmentObject private var cleaner: TextCleaner
 
     @State private var chunks: [String] = []
     @State private var isLoading = true
@@ -57,9 +58,80 @@ struct ReaderView: View {
         .onDisappear {
             speech.pause()
         }
+        .onChange(of: article?.audioStarts) { _, _ in
+            if !isLoading { useSavedAudio() }
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                if let article, !chunks.isEmpty {
+                    actions(article)
+                }
+            }
+        }
         .sheet(isPresented: $showVoice) {
             VoiceSettingsView()
         }
+        .alert("Audio problem", isPresented: Binding(
+            get: { speech.exportError != nil },
+            set: { presented in if !presented { speech.exportError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(speech.exportError ?? "")
+        }
+        .alert("Text cleanup", isPresented: Binding(
+            get: { cleaner.message != nil },
+            set: { presented in if !presented { cleaner.message = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(cleaner.message ?? "")
+        }
+    }
+
+    private func actions(_ article: Article) -> some View {
+        Menu {
+            Button {
+                speech.pause()
+                cleaner.clean(article, in: library)
+            } label: {
+                Label("Clean up text", systemImage: "wand.and.sparkles")
+            }
+            .disabled(cleaner.job != nil || speech.export != nil)
+
+            if article.audioStarts == nil {
+                Button {
+                    if speech.isReady {
+                        speech.exportAudio(article, chunks: chunks, into: library)
+                    } else {
+                        showVoice = true
+                    }
+                } label: {
+                    Label(speech.isReady ? "Save as audio" : "Load the voice to save audio", systemImage: "square.and.arrow.down")
+                }
+                .disabled(speech.export != nil || speech.isLoadingModel || cleaner.job != nil)
+            } else {
+                ShareLink(item: library.audioURL(for: article)) {
+                    Label("Share audio file", systemImage: "square.and.arrow.up")
+                }
+                Button(role: .destructive) {
+                    library.removeAudio(for: article.id)
+                } label: {
+                    Label("Delete saved audio", systemImage: "trash")
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .accessibilityLabel("Article actions")
+    }
+
+    private func useSavedAudio() {
+        guard let article else { return }
+        speech.useSavedAudio(
+            article.audioStarts == nil ? nil : library.audioURL(for: article),
+            starts: article.audioStarts
+        )
     }
 
     private var reader: some View {
@@ -165,7 +237,35 @@ struct ReaderView: View {
 
     private var controls: some View {
         VStack(spacing: 10) {
-            if !speech.isReady {
+            if let export = speech.export, export.articleID == articleID {
+                HStack {
+                    ProgressView(value: export.progress) {
+                        Text("Saving audio… keep ReadAloud open")
+                            .font(.footnote)
+                    }
+                    Button("Cancel") {
+                        speech.cancelExport()
+                    }
+                    .font(.footnote)
+                }
+                .padding(.horizontal)
+            }
+
+            if let job = cleaner.job, job.articleID == articleID {
+                HStack {
+                    ProgressView(value: job.progress) {
+                        Text("\(job.status). Keep ReadAloud open.")
+                            .font(.footnote)
+                    }
+                    Button("Cancel") {
+                        cleaner.cancel()
+                    }
+                    .font(.footnote)
+                }
+                .padding(.horizontal)
+            }
+
+            if !speech.canPlay {
                 Button {
                     showVoice = true
                 } label: {
@@ -194,7 +294,7 @@ struct ReaderView: View {
                     Image(systemName: speech.isPlaying ? "pause.circle.fill" : "play.circle.fill")
                         .font(.system(size: 48))
                 }
-                .disabled(!speech.isReady || speech.articleID != articleID)
+                .disabled(!speech.canPlay || speech.articleID != articleID)
                 .accessibilityLabel(speech.isPlaying ? "Pause" : "Play")
 
                 Button {
@@ -210,6 +310,16 @@ struct ReaderView: View {
             }
             .buttonStyle(.plain)
 
+            HStack(spacing: 10) {
+                Slider(value: $speech.speed, in: 0.5...2, step: 0.1)
+                    .accessibilityLabel("Reading speed")
+                    .accessibilityValue(speedText)
+                Text(speedText)
+                    .font(.caption.monospacedDigit())
+                    .frame(width: 36, alignment: .trailing)
+            }
+            .padding(.horizontal, 24)
+
             Text(progressText)
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -217,6 +327,10 @@ struct ReaderView: View {
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity)
         .background(.bar)
+    }
+
+    private var speedText: String {
+        String(format: "%.1f×", speech.speed)
     }
 
     private var progressText: String {
@@ -256,6 +370,7 @@ struct ReaderView: View {
             chunks: computed,
             startIndex: min(article.position, max(0, computed.count - 1))
         )
+        useSavedAudio()
         isLoading = false
     }
 }
@@ -265,5 +380,6 @@ struct ReaderView: View {
         ReaderView(articleID: UUID())
             .environmentObject(LibraryStore())
             .environmentObject(SpeechController())
+            .environmentObject(TextCleaner())
     }
 }

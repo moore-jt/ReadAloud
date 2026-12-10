@@ -51,4 +51,5 @@ struct ContentView: View {
     ContentView()
         .environmentObject(LibraryStore())
         .environmentObject(SpeechController())
+        .environmentObject(TextCleaner())
 }

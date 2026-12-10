@@ -149,6 +149,10 @@ struct LibraryView: View {
                 .lineLimit(2)
 
             HStack(spacing: 6) {
+                if article.audioStarts != nil {
+                    Image(systemName: "headphones")
+                        .accessibilityLabel("Saved audio")
+                }
                 Text(article.hostLabel)
                 Text("·")
                 Text(article.progressLabel)

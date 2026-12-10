@@ -1,4 +1,4 @@
-# ReadAloud — 0.4.1
+# ReadAloud — 0.5.0
 
 An on-device reader for iPhone. It reads Safari articles, PDFs, Word documents
 and pasted text aloud with Kokoro-82M, one sentence at a time, and keeps your
@@ -12,12 +12,21 @@ Phase 1 adds the reading experience — sentence highlighting and tap-to-jump,
 saved reading position, play/pause and previous/next sentence controls, PDF and
 `.docx` import, and a library of saved articles. Version 0.3.0 adds the voice
 picker: 28 English Kokoro voices, switchable while reading. Still out of scope:
-Share Extension, speed control and Chatterbox Nano.
+Share Extension and Chatterbox Nano.
 
 ## Status
 
-**0.4.1 is committed locally, not pushed and never compiled.** See
-[PLAN.md → Next step](PLAN.md#next-step).
+**0.5.0 is on the local branch `feature/0.5.0`, never compiled. 0.4.1 is pushed to
+`main` and not yet tested on the phone.** See [PLAN.md → Next step](PLAN.md#next-step).
+
+New in 0.5.0:
+
+- **Speed slider** in the reader, 0.5× to 2×, same pitch.
+- **⋯ → Save as audio** writes the article to an `.m4a` in the library. It then
+  plays without the voice model, and can be shared. The app must stay open while
+  it is being made.
+- **⋯ → Clean up text** repairs messy text with Qwen2.5-1.5B-Instruct (4-bit,
+  Apache-2.0, 880 MB downloaded on first use) and saves a "(cleaned)" copy.
 
 0.4.0 (commit `4a1198a`, Actions run `48447034316`) built and runs on the iPhone:
 
@@ -257,7 +266,7 @@ task only makes a missed deadline loud instead of silent. Enabling iTunes
 - Background playback needs three things: `UIBackgroundModes: audio`, no GPU work
   (iOS rejects it in the background, so the voice model and MLX
   pronunciation fallback both stay off it), and an audio engine that keeps running
-  between sentences (`KeepAliveSpeechSink`). Speed control is Phase 2.
+  between sentences (`KeepAliveSpeechSink`).
 - The Kokoro runtime bundle is a folder reference at
   `Sources/App/Resources/KokoroRuntime` and is not committed. CI downloads it from
   the `kokoro-bundle-6b3bbac-15s-28v` release and unpacks it before `xcodegen

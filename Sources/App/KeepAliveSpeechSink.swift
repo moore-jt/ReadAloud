@@ -8,12 +8,22 @@ import KokoroTTS
 final class KeepAliveSpeechSink: SpeechPlaybackSink {
     private let engine = AVAudioEngine()
     private let node = AVAudioPlayerNode()
+    /// Changes speed without changing pitch.
+    private let timePitch = AVAudioUnitTimePitch()
+
+    var rate: Float {
+        get { timePitch.rate }
+        set { timePitch.rate = newValue }
+    }
 
     func start() throws {
         if node.engine == nil {
             engine.attach(node)
+            engine.attach(timePitch)
             // Kokoro produces 24 kHz mono.
-            engine.connect(node, to: engine.mainMixerNode, format: AVAudioFormat(standardFormatWithSampleRate: 24_000, channels: 1))
+            let format = AVAudioFormat(standardFormatWithSampleRate: 24_000, channels: 1)
+            engine.connect(node, to: timePitch, format: format)
+            engine.connect(timePitch, to: engine.mainMixerNode, format: format)
         }
         if !engine.isRunning { try engine.start() }
     }

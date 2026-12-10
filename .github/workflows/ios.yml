@@ -32,6 +32,11 @@ jobs:
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
 
+      - name: Check the text cleanup logic
+        run: |
+          swiftc Sources/App/CleanupText.swift tools/check-cleanup/main.swift -o /tmp/check-cleanup
+          /tmp/check-cleanup
+
       - name: Install XcodeGen
         run: |
           export HOMEBREW_NO_AUTO_UPDATE=1
@@ -89,6 +94,7 @@ jobs:
             -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             -clonedSourcePackagesDirPath build/SourcePackages \
+            -skipMacroValidation \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \

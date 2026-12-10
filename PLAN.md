@@ -10,7 +10,14 @@ and DRM-free books aloud with a good local voice. All speech runs on the iPhone.
 
 ## Next step
 
-Fix background playback. State as of 2026-12-09:
+1. Test the 0.4.1 build from `main` for the background crash.
+2. Then merge `feature/0.5.0` (speed slider, saved audio, text cleanup) and push. The
+   likeliest build failure is the "MLX is linked twice" check in `ios.yml`, because
+   `mlx-swift-lm` uses MLX too. Fallback: run the cleanup model with llama.cpp
+   (agree with the user first).
+
+### Background playback (0.4.1)
+State as of 2026-12-09:
 
 - **Symptom (0.4.0 on the phone).** With the phone locked, speech plays 3–4 sentences
   and the app crashes. Before 0.4.0 it stopped immediately. Safari handoff and in-app
@@ -105,7 +112,7 @@ Long-text chunking and sentence highlighting, reading position, playback control
 PDF, Word (.docx) and text-file import, library of saved articles.
 
 **Phase 2 — polish.**
-Speed, optional Chatterbox Nano.
+Optional Chatterbox Nano. (The speed slider landed early in 0.5.0.)
 (The voice picker landed early in 0.3.0; see below.)
 
 ## Where Phase 0 stands

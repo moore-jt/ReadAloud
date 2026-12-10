@@ -13,6 +13,8 @@ struct Article: Identifiable, Codable, Hashable {
     var position: Int
     var characterCount: Int
     var sentenceCount: Int
+    /// Start time of each sentence in the saved audio file; nil without one.
+    var audioStarts: [Double]?
 
     var displayTitle: String {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
