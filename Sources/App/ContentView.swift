@@ -11,7 +11,9 @@ struct ContentView: View {
         NavigationStack(path: $path) {
             LibraryView(path: $path, showVoice: $showVoice)
                 .navigationDestination(for: UUID.self) { id in
+                    // A new article gets a fresh reader and web view.
                     ReaderView(articleID: id)
+                        .id(id)
                 }
         }
         .sheet(isPresented: $showVoice) {
@@ -26,6 +28,7 @@ struct ContentView: View {
             }
             // A URL handed over at cold launch can arrive before this view.
             openPendingImport()
+            speech.loadModel()
         }
     }
 

@@ -1,4 +1,4 @@
-// Run by CI: swiftc Sources/App/CleanupText.swift tools/check-cleanup/main.swift
+// Run by CI: swiftc Sources/App/CleanupText.swift Sources/Core/ReadingText.swift tools/check-cleanup/main.swift
 
 func check(_ condition: Bool, _ name: String) {
     precondition(condition, name)
@@ -22,5 +22,11 @@ check(CleanupText.accept("", for: sentence) == sentence, "empty output is reject
 
 check(CleanupText.join(["It ended.", "Next"]) == "It ended.\n\nNext", "sentence end starts a paragraph")
 check(CleanupText.join(["It went", "on."]) == "It went on.", "a cut sentence is rejoined")
+
+let done: Set = [2, 3]
+check(ReadingText.nextToRender(from: 2, count: 5, isDone: done.contains) == 4, "rendering starts at the listener")
+check(ReadingText.nextToRender(from: 4, count: 5, isDone: [4].contains) == 0, "then wraps to the skipped start")
+check(ReadingText.nextToRender(from: 9, count: 5, isDone: { _ in false }) == 0, "a position past the end is safe")
+check(ReadingText.nextToRender(from: 0, count: 5, isDone: { _ in true }) == nil, "it stops when all are done")
 
 print("cleanup checks passed")

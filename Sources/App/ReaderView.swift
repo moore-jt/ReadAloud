@@ -15,7 +15,8 @@ struct ReaderView: View {
     @State private var loadError: String?
     @State private var showVoice = false
     @State private var showOriginal = false
-    @State private var playWhenReady = false
+    @State private var isFollowingPage = false
+    @State private var pageError: String?
     @StateObject private var page = BrowserPage()
 
     private var pageURL: URL? {
@@ -62,10 +63,17 @@ struct ReaderView: View {
         .onChange(of: article?.audioStarts) { _, _ in
             guard !isLoading else { return }
             useSavedAudio()
-            if playWhenReady, speech.filePlayer != nil {
-                playWhenReady = false
-                speech.play()
-            }
+        }
+        .onChange(of: showOriginal) { _, original in
+            if !original { followPage() }
+        }
+        .alert("Web page problem", isPresented: Binding(
+            get: { pageError != nil },
+            set: { presented in if !presented { pageError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(pageError ?? "")
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -156,6 +164,9 @@ struct ReaderView: View {
                         .onAppear {
                             if page.webView.url == nil { page.load(pageURL) }
                         }
+                } else if isFollowingPage {
+                    ProgressView("Loading this page…")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     textView
                 }
@@ -165,6 +176,25 @@ struct ReaderView: View {
         }
         .safeAreaInset(edge: .bottom) {
             controls
+        }
+    }
+
+    /// After browsing in the Original view, the Text view shows the new page,
+    /// saved as its own article.
+    private func followPage() {
+        guard page.hasBrowsedAway, !isFollowingPage else { return }
+        isFollowingPage = true
+        Task {
+            // Give a page that is still loading a few seconds to fill in.
+            for _ in 0..<50 where page.webView.isLoading {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            do {
+                speech.open(try await page.extractArticle())
+            } catch {
+                pageError = error.localizedDescription
+            }
+            isFollowingPage = false
         }
     }
 
@@ -250,7 +280,6 @@ struct ReaderView: View {
                             .font(.footnote)
                     }
                     Button("Cancel") {
-                        playWhenReady = false
                         speech.cancelExport()
                     }
                     .font(.footnote)
@@ -296,11 +325,12 @@ struct ReaderView: View {
                 .accessibilityLabel("Previous sentence")
 
                 Button {
-                    if speech.filePlayer != nil {
+                    if speech.filePlayer != nil || isPreparingThis {
                         speech.togglePlayback()
                     } else if let article {
-                        playWhenReady = true
+                        // Playback starts as soon as the first sentence is ready.
                         speech.exportAudio(article, chunks: chunks, into: library)
+                        speech.play()
                     }
                 } label: {
                     Image(systemName: speech.isPlaying ? "pause.circle.fill" : "play.circle.fill")
@@ -308,7 +338,7 @@ struct ReaderView: View {
                 }
                 .disabled(
                     !speech.canPlay || speech.articleID != articleID
-                        || (speech.filePlayer == nil && (speech.export != nil || cleaner.job != nil))
+                        || (speech.filePlayer == nil && !isPreparingThis && (speech.export != nil || cleaner.job != nil))
                 )
                 .accessibilityLabel(speech.isPlaying ? "Pause" : "Play")
 
@@ -342,6 +372,10 @@ struct ReaderView: View {
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity)
         .background(.bar)
+    }
+
+    private var isPreparingThis: Bool {
+        speech.export?.articleID == articleID
     }
 
     private var speedText: String {

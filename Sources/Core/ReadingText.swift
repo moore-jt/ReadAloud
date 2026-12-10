@@ -80,6 +80,13 @@ enum ReadingText {
         return chunks
     }
 
+    /// The next sentence to turn into audio: the first unfinished one from the
+    /// listener's position, then whatever was skipped before it.
+    static func nextToRender(from position: Int, count: Int, isDone: (Int) -> Bool) -> Int? {
+        let start = min(max(0, position), count)
+        return (start..<count).first { !isDone($0) } ?? (0..<start).first { !isDone($0) }
+    }
+
     private static func firstNonSpaceCharacter(in text: String, from index: String.Index) -> Character? {
         var cursor = index
         while cursor < text.endIndex {

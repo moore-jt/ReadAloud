@@ -27,6 +27,16 @@ final class BrowserPage: ObservableObject {
         webView.load(URLRequest(url: url))
     }
 
+    /// True once the user has browsed away from the page first loaded. Redirects
+    /// add no history, so they do not count.
+    var hasBrowsedAway: Bool {
+        let history = webView.backForwardList
+        guard let first = history.backList.first?.url, let current = history.currentItem?.url else { return false }
+        // shortcut: a link that only changes "#..." counts as the same page, so
+        // sites that route on it are not followed.
+        return current.absoluteString.prefix { $0 != "#" } != first.absoluteString.prefix { $0 != "#" }
+    }
+
     /// Runs the Safari extension's own extractor on the page as it is shown,
     /// in an isolated world so the page's scripts cannot interfere.
     func extractArticle() async throws -> ImportPayload {

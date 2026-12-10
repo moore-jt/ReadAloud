@@ -10,7 +10,12 @@ and DRM-free books aloud with a good local voice. All speech runs on the iPhone.
 
 ## Next step
 
-**Waiting on the user:** install `dist/0.5.0/ReadAloud-unsigned.ipa` with
+**Committed, not pushed, never compiled:** (1) browsing in the reader's Original tab and tapping
+Text now loads the new page; (2) Play starts after the first sentence while the rest
+renders, and the voice loads at launch. Needs a push and CI build. On the phone, test
+locking while it is still preparing. The cleanup fix is deferred by the user.
+
+**Before that, waiting on the user:** install `dist/0.5.0/ReadAloud-unsigned.ipa` with
 Sideloadly and run the phone test below.
 
 ### State on 2026-12-10
