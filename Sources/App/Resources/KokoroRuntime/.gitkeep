@@ -1,0 +1,2 @@
+The iOS workflow unpacks the Kokoro runtime bundle here. The folder has to
+exist so XcodeGen can reference it in a local checkout.

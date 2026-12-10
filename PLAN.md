@@ -12,8 +12,17 @@ and DRM-free books aloud with a good local voice. All speech runs on the iPhone.
 
 - Model: Kokoro-82M, converted to Core ML, used through the `KokoroTTS` Swift package,
   pinned to commit `6b3bbac077831ff7d4dd68a472c05dd2653237f7`.
-- Licence: Apache-2.0. 54 voices.
-- Size: about 165–210 MB. Cached in Application Support (`KokoroModels`), excluded from backup.
+- Licence: Apache-2.0. 54 voices, of which this SDK can use the 28 English ones.
+- Bundle: the Hugging Face *starter* bundle has one voice (`af_heart`), and no hosted
+  *full* bundle exists, so since 0.3.0 CI builds a custom bundle — one 15 s bucket and
+  all 28 English voices, about 210 MB — and the app ships it. `KokoroTTS.prepare`
+  requires the voice to be listed in the bundle manifest, so extra `.bin` files alone
+  are rejected.
+- The 26 non-English Kokoro voices (`jf_`, `zm_`, `ef_`, …) are rejected by the pinned
+  SDK with `unsupportedVoice`; they are out of reach until the package adds those
+  phonemizers.
+- Core ML compiles the bundled packages on first load into
+  `Application Support/KokoroCompiledModels`, excluded from backup.
 - The package falls back to its neural engine path when background Metal is not available.
 - Fallback voice: Apple `AVSpeechSynthesizer`.
 - Deferred: Chatterbox Nano as a second voice.
@@ -66,7 +75,8 @@ Long-text chunking and sentence highlighting, reading position, playback control
 PDF, Word (.docx) and text-file import, library of saved articles.
 
 **Phase 2 — polish.**
-Voice picker, speed, background audio and lock-screen controls, optional Chatterbox Nano.
+Speed, background audio and lock-screen controls, optional Chatterbox Nano.
+(The voice picker landed early in 0.3.0; see below.)
 
 ## Where Phase 0 stands
 
@@ -115,3 +125,33 @@ Voice picker, speed, background audio and lock-screen controls, optional Chatter
   import and the `.docx` ZIP reader have only been compiled, never run. Sideload
   0.2.0 over the existing install (same Apple ID and bundle ID keeps the library)
   and check those first, then the thermal/battery numbers from Phase 0.
+
+## Where 0.3.0 stands (voice switching)
+
+- **Why a bundle had to be built.** The package's hosted helper fetches the *starter*
+  bundle, which holds only `af_heart`. `KokoroTTS.prepare` rejects any voice that is
+  not listed in the loaded bundle's manifest, so added `.bin` files do nothing, and
+  the *full* profile is published as a runtime manifest with no `HostedManifest.json`
+  to download. CI therefore builds a custom bundle with the package's own scripts.
+- **What ships.** `kokoro-bundle.yml` runs `download_models.py` and
+  `build_sdk_bundle.mjs` for buckets `15` and all 28 English voices, validates the
+  bundle, and publishes `KokoroRuntime.zip` as the `kokoro-bundle-6b3bbac-15s-28v`
+  release asset. `ios.yml` downloads and unpacks it to
+  `Sources/App/Resources/KokoroRuntime`, a folder reference in `project.yml`.
+  Uncompiled packages: the SDK compiles on the device into
+  `Application Support/KokoroCompiledModels`, as it did for the downloaded bundle.
+- **Why one bucket.** Buckets multiply the model packages (about 130 MB each); the
+  reader speaks one sentence at a time, so 15 s is the only profitable choice.
+- **Voice switching.** The player is built with `StreamingSpeechPlayer`'s closure
+  initializer, which reads the selection from a lock-protected box on every
+  sentence, so a switch needs no reload and keeps the article position. Changing
+  voice mid-sentence restarts that sentence in the new voice.
+- **UI.** `VoiceSettingsView` groups the 28 voices by accent and gender; tapping a
+  row selects it and auditions the test sentence. The library row shows the current
+  voice. The choice persists under `kokoro.voiceID` and falls back to `af_heart`.
+- **Cost.** The IPA goes from 14 MB to roughly 210 MB, re-uploaded on every 7-day
+  sideload refresh. That is the price of no download and offline voices.
+- **Unverified.** The bundle build, the app build and voice switching have not run
+  yet. First check: does `kokoro-bundle.yml` produce a valid bundle, does `ios.yml`
+  find the release asset, and does a voice change on the phone land on the next
+  sentence.

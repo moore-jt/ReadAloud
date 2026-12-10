@@ -1,0 +1,105 @@
+name: Kokoro voice bundle
+
+# Builds the Kokoro runtime bundle the app ships with: one 15-second bucket and
+# all 28 English voices, about 210 MB. The iOS workflow downloads the release
+# asset this job publishes, so run it only when the pinned Kokoro commit or the
+# voice list changes.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  KOKORO_COMMIT: 6b3bbac077831ff7d4dd68a472c05dd2653237f7
+  BUNDLE_TAG: kokoro-bundle-6b3bbac-15s-28v
+  BUCKETS: "15"
+  VOICES: "af_alloy,af_aoede,af_bella,af_heart,af_jessica,af_kore,af_nicole,af_nova,af_river,af_sarah,af_sky,am_adam,am_echo,am_eric,am_fenrir,am_liam,am_michael,am_onyx,am_puck,am_santa,bf_alice,bf_emma,bf_isabella,bf_lily,bm_daniel,bm_fable,bm_george,bm_lewis"
+
+jobs:
+  bundle:
+    runs-on: macos-26-intel
+    timeout-minutes: 120
+
+    steps:
+      - name: Check out ReadAloud for the release upload
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Check out the pinned Kokoro SDK
+        uses: actions/checkout@v4
+        with:
+          repository: mattmireles/kokoro-coreml
+          ref: ${{ env.KOKORO_COMMIT }}
+          path: sdk
+          fetch-depth: 1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+
+      - name: Read the Hugging Face artifact revision
+        run: |
+          set -euo pipefail
+          REV="$(curl -sSfL \
+            https://huggingface.co/mattmireles/kokoro-coreml/resolve/main/sdk/SDKReleaseManifest.json \
+            | python3 -c 'import json,sys; print([p for p in json.load(sys.stdin)["profiles"] if p["profile"] == "full"][0]["hf_artifact_revision"])')"
+          echo "HF artifact revision: $REV"
+          echo "HF_REVISION=$REV" >> "$GITHUB_ENV"
+
+      - name: Download only the profile the bundle needs
+        run: |
+          set -euo pipefail
+          cd sdk
+          uv run python scripts/download_models.py \
+            --repo-id mattmireles/kokoro-coreml \
+            --revision "$HF_REVISION" \
+            --sdk-profile custom \
+            --sdk-voices "$VOICES" \
+            --sdk-buckets "$BUCKETS" \
+            --manifest-out "$RUNNER_TEMP/download-manifest.json"
+
+      - name: Build and validate the runtime bundle
+        run: |
+          set -euo pipefail
+          cd sdk
+          # No Core ML compilation here: the SDK compiles on the device into a
+          # writable cache, exactly as the downloaded starter bundle did.
+          node scripts/build_sdk_bundle.mjs \
+            --profile custom \
+            --voices "$VOICES" \
+            --buckets "$BUCKETS" \
+            --compile-models 0 \
+            --output "$RUNNER_TEMP/KokoroRuntime" \
+            --repo-id mattmireles/kokoro-coreml \
+            --revision "$HF_REVISION" \
+            --download-manifest "$RUNNER_TEMP/download-manifest.json"
+          node scripts/validate_sdk_bundle.mjs "$RUNNER_TEMP/KokoroRuntime"
+          test -f "$RUNNER_TEMP/KokoroRuntime/KokoroRuntimeManifest.json"
+          du -sh "$RUNNER_TEMP/KokoroRuntime"
+
+      - name: Package the bundle
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          ditto -c -k --sequesterRsrc --keepParent KokoroRuntime KokoroRuntime.zip
+          ls -lh KokoroRuntime.zip
+
+      - name: Publish it as a release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          REPO="${{ github.repository }}"
+          ASSET="$RUNNER_TEMP/KokoroRuntime.zip"
+          if gh release view "$BUNDLE_TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$BUNDLE_TAG" "$ASSET" --repo "$REPO" --clobber
+          else
+            gh release create "$BUNDLE_TAG" "$ASSET" \
+              --repo "$REPO" \
+              --title "Kokoro voice bundle ($BUCKETS s, 28 voices)" \
+              --notes "Custom Kokoro runtime built from kokoro-coreml $KOKORO_COMMIT for ReadAloud 0.3.0. The iOS workflow downloads this asset; it is not usable on its own."
+          fi

@@ -32,6 +32,7 @@ final class SpeechController: ObservableObject {
     @Published private(set) var modelState: ModelState = .idle
     @Published private(set) var detail = "Load the voice, then open an article."
     @Published private(set) var handoffDescription = "No article imported yet."
+    @Published private(set) var selectedVoice: KokoroVoice = KokoroVoiceStore.saved
 
     @Published private(set) var articleID: UUID?
     @Published private(set) var chunks: [String] = []
@@ -40,6 +41,8 @@ final class SpeechController: ObservableObject {
     @Published private(set) var hasFinished = false
     @Published private(set) var pendingImport: ImportPayload?
 
+    private static let bundleDirectoryName = "KokoroRuntime"
+
     private static let warmupText = String(
         repeating: "This is a representative sentence for a long article. ",
         count: 8
@@ -47,6 +50,7 @@ final class SpeechController: ObservableObject {
     private static let testText = "Hello from ReadAloud. Kokoro is running locally on this iPhone, with no server and no cloud voice."
 
     private var player: StreamingSpeechPlayer?
+    private let voiceSelection = VoiceSelection(KokoroVoiceStore.saved.id)
     private var cancellables: Set<AnyCancellable> = []
     private var isLoading = false
     private var isTestPlayback = false
@@ -70,17 +74,26 @@ final class SpeechController: ObservableObject {
         isLoading = true
         cancellables.removeAll()
         player = nil
-        modelState = .loading("Downloading / verifying the voice model")
-        detail = "First run downloads about 210 MB from Hugging Face. Keep the app open."
+        modelState = .loading("Preparing the voice model")
+        detail = "The model ships inside the app, so there is nothing to download."
 
         Task {
             do {
-                let cacheDirectory = try Self.modelCacheDirectory()
-                let resources = try await KokoroResourceProvider.huggingFace(
-                    cacheDirectory: cacheDirectory
+                guard let bundleURL = Bundle.main.url(
+                    forResource: Self.bundleDirectoryName,
+                    withExtension: nil
+                ) else {
+                    throw VoiceBundleError.missing
+                }
+                let resources = KokoroResourceProvider.directory(
+                    bundleURL,
+                    compiledModelsDirectory: try Self.compiledModelCacheDirectory()
                 )
                 let loaded = try await KokoroTTS.load(resources: resources)
-                let streamer = StreamingSpeechPlayer(tts: loaded, voice: .afHeart)
+                let selection = voiceSelection
+                let streamer = StreamingSpeechPlayer(synthesize: { text in
+                    try await loaded.synthesize(text, voice: selection.current)
+                })
 
                 streamer.$state
                     .receive(on: DispatchQueue.main)
@@ -93,10 +106,10 @@ final class SpeechController: ObservableObject {
 
                 modelState = .loading("Warming up the Neural Engine")
                 detail = "Running a representative paragraph so the first article sentence is not delayed."
-                try await loaded.prewarm(text: Self.warmupText, voice: .afHeart)
+                try await loaded.prewarm(text: Self.warmupText, voice: selectedVoice.id)
 
                 modelState = .ready
-                detail = "Voice ready. Kokoro-82M is running entirely on this iPhone."
+                detail = "Voice ready: \(selectedVoice.name). Kokoro-82M is running entirely on this iPhone."
             } catch {
                 modelState = .failed(error.localizedDescription)
                 detail = "Model load failed: \(error.localizedDescription)"
@@ -149,6 +162,26 @@ final class SpeechController: ObservableObject {
         }
     }
 
+    /// Switches voice without dropping the article. The player asks for the
+    /// selected voice on every sentence, so the change lands on the next one;
+    /// a sentence already speaking is restarted in the new voice.
+    func selectVoice(_ voice: KokoroVoice) {
+        guard voice.id != selectedVoice.id else { return }
+
+        let wasPlaying = isPlaying
+        pause()
+        selectedVoice = voice
+        voiceSelection.set(voice.id)
+        KokoroVoiceStore.save(voice)
+
+        guard modelState == .ready else { return }
+        if wasPlaying {
+            speakCurrentChunk()
+        } else {
+            detail = "Voice set to \(voice.name)."
+        }
+    }
+
     func next() {
         guard !chunks.isEmpty else { return }
         let wasPlaying = isPlaying
@@ -196,7 +229,7 @@ final class SpeechController: ObservableObject {
         isTestPlayback = true
         isPlaying = true
         player.speak(Self.testText)
-        detail = "Playing the test sentence."
+        detail = "Playing the test sentence in \(selectedVoice.name)."
     }
 
     private func speakCurrentChunk() {
@@ -384,14 +417,16 @@ final class SpeechController: ObservableObject {
         }
     }
 
-    private static func modelCacheDirectory() throws -> URL {
+    /// Core ML compiles the bundled models into a writable directory, because
+    /// an installed app's own bundle is read-only.
+    private static func compiledModelCacheDirectory() throws -> URL {
         let base = try FileManager.default.url(
             for: .applicationSupportDirectory,
             in: .userDomainMask,
             appropriateFor: nil,
             create: true
         )
-        let directory = base.appendingPathComponent("KokoroModels", isDirectory: true)
+        let directory = base.appendingPathComponent("KokoroCompiledModels", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
         var values = URLResourceValues()
@@ -400,5 +435,36 @@ final class SpeechController: ObservableObject {
         try? mutableDirectory.setResourceValues(values)
 
         return directory
+    }
+}
+
+/// Holds the selected voice where the streaming player's sendable synthesis
+/// closure can read it without hopping to the main actor for every sentence.
+private final class VoiceSelection: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: KokoroVoiceID
+
+    init(_ voice: KokoroVoiceID) {
+        value = voice
+    }
+
+    var current: KokoroVoiceID {
+        lock.lock()
+        defer { lock.unlock() }
+        return value
+    }
+
+    func set(_ voice: KokoroVoiceID) {
+        lock.lock()
+        value = voice
+        lock.unlock()
+    }
+}
+
+private enum VoiceBundleError: LocalizedError {
+    case missing
+
+    var errorDescription: String? {
+        "The KokoroRuntime bundle is missing from the app. Rebuild it with the Kokoro voice bundle workflow."
     }
 }

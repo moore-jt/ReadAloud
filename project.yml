@@ -25,7 +25,16 @@ targets:
     platform: iOS
     sources:
       - path: Sources/App
+        excludes:
+          - Resources
       - path: Sources/Core
+      # The Kokoro runtime bundle is a folder reference, so the whole tree
+      # (manifest, voices, .mlpackage directories) arrives at the app bundle
+      # root as KokoroRuntime/. The iOS workflow unpacks it before generating
+      # the project; it is never committed.
+      - path: Sources/App/Resources/KokoroRuntime
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: SafariExtension
         embed: true
@@ -35,8 +44,8 @@ targets:
       path: Config/App-Info.plist
       properties:
         CFBundleDisplayName: ReadAloud
-        CFBundleShortVersionString: "0.2.0"
-        CFBundleVersion: "2"
+        CFBundleShortVersionString: "0.3.0"
+        CFBundleVersion: "3"
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
@@ -57,8 +66,8 @@ targets:
         PRODUCT_NAME: ReadAloud
         TARGETED_DEVICE_FAMILY: "1"
         SUPPORTS_MACCATALYST: "NO"
-        MARKETING_VERSION: "0.2.0"
-        CURRENT_PROJECT_VERSION: "2"
+        MARKETING_VERSION: "0.3.0"
+        CURRENT_PROJECT_VERSION: "3"
 
   SafariExtension:
     type: app-extension
@@ -74,8 +83,8 @@ targets:
       path: Config/Safari-Info.plist
       properties:
         CFBundleDisplayName: ReadAloud
-        CFBundleShortVersionString: "0.2.0"
-        CFBundleVersion: "2"
+        CFBundleShortVersionString: "0.3.0"
+        CFBundleVersion: "3"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.Safari.web-extension
           NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).SafariWebExtensionHandler"
@@ -87,8 +96,8 @@ targets:
         PRODUCT_NAME: SafariExtension
         SKIP_INSTALL: "YES"
         APPLICATION_EXTENSION_API_ONLY: "YES"
-        MARKETING_VERSION: "0.2.0"
-        CURRENT_PROJECT_VERSION: "2"
+        MARKETING_VERSION: "0.3.0"
+        CURRENT_PROJECT_VERSION: "3"
 
 schemes:
   ReadAloud:

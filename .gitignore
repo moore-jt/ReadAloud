@@ -9,4 +9,7 @@ xcuserdata/
 ReadAloud.xcodeproj/
 Config/App-Info.plist
 Config/Safari-Info.plist
+# Kokoro runtime bundle: fetched from a release asset by CI, about 210 MB.
+Sources/App/Resources/KokoroRuntime/*
+!Sources/App/Resources/KokoroRuntime/.gitkeep
 .freebuff/

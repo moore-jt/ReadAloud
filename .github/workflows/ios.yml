@@ -38,6 +38,22 @@ jobs:
           brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
           xcodegen --version
 
+      - name: Fetch the Kokoro voice bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE_TAG: kokoro-bundle-6b3bbac-15s-28v
+        run: |
+          set -euo pipefail
+          rm -rf Sources/App/Resources/KokoroRuntime /tmp/kokoro-bundle
+          mkdir -p Sources/App/Resources /tmp/kokoro-bundle
+          gh release download "$BUNDLE_TAG" \
+            --repo "${{ github.repository }}" \
+            --pattern KokoroRuntime.zip \
+            --dir /tmp/kokoro-bundle
+          unzip -q /tmp/kokoro-bundle/KokoroRuntime.zip -d Sources/App/Resources
+          test -f Sources/App/Resources/KokoroRuntime/KokoroRuntimeManifest.json
+          du -sh Sources/App/Resources/KokoroRuntime
+
       - name: Install Metal toolchain for Kokoro/MLX
         run: |
           xcodebuild -downloadComponent MetalToolchain \
@@ -95,6 +111,7 @@ jobs:
             rm -rf "$EXT/Resources"
           fi
           test -f "$EXT/manifest.json"
+          du -sh "$APP"
           zip -qr ReadAloud-unsigned.ipa Payload
           ls -lh ReadAloud-unsigned.ipa
           find Payload/ReadAloud.app/PlugIns -maxdepth 2 -print

@@ -102,7 +102,7 @@ struct LibraryView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(speech.modelState.label)
                         .font(.subheadline.weight(.semibold))
-                    Text(speech.isReady ? "Kokoro runs entirely on this iPhone." : "Tap to load the on-device voice.")
+                    Text(speech.isReady ? "\(speech.selectedVoice.name) · runs entirely on this iPhone." : "Tap to load the on-device voice.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

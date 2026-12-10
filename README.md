@@ -10,8 +10,9 @@ refreshes it weekly.
 
 Phase 1 adds the reading experience — sentence highlighting and tap-to-jump,
 saved reading position, play/pause and previous/next sentence controls, PDF and
-`.docx` import, and a library of saved articles. Still out of scope: Share
-Extension, voice picker, speed control, lock-screen controls and Chatterbox Nano.
+`.docx` import, and a library of saved articles. Version 0.3.0 adds the voice
+picker: 28 English Kokoro voices, switchable while reading. Still out of scope:
+Share Extension, speed control, lock-screen controls and Chatterbox Nano.
 
 ## Status
 
@@ -28,16 +29,23 @@ unverified, and the Safari handoff, Kokoro playback quality and the
 thermal/battery numbers still need measuring — see
 [What to report back](#what-to-report-back).
 
+Version 0.3.0 compiles the voice picker but has not run on a phone yet. It ships
+the Kokoro model inside the app (see [Voice](#voice) below), so the IPA grows to
+roughly 210 MB and the first launch no longer downloads anything.
+
 ## What is in the scaffold
 
 - `project.yml` — XcodeGen spec; the Xcode project is generated, never committed.
-- `Sources/App` — SwiftUI library and reader, Kokoro loading, sentence playback,
-  import routing, PDF/`.docx` extraction.
+- `Sources/App` — SwiftUI library and reader, Kokoro loading and voice catalogue,
+  sentence playback, import routing, PDF/`.docx` extraction.
 - `Sources/Core` — article model, on-disk library, sentence splitter, shared payload
   and App Group resolution (`ALTAppGroups` aware).
 - `Extensions/Safari` — native message handler plus the web extension resources.
 - `Config` — entitlements for the app and the Safari extension.
-- `.github/workflows/ios.yml` — unsigned IPA build.
+- `.github/workflows/ios.yml` — unsigned IPA build; it downloads the voice bundle
+  release asset before generating the project.
+- `.github/workflows/kokoro-bundle.yml` — run by hand to build and publish that
+  bundle (one 15 s bucket, 28 English voices, about 210 MB).
 - Kokoro is pinned to commit `6b3bbac077831ff7d4dd68a472c05dd2653237f7`
   (product `KokoroTTS`, iOS 18+).
 
@@ -115,11 +123,12 @@ the preferred handoff is lost.
 
 ## 4. Run the Phase 1 test
 
-1. Launch ReadAloud → tap the waveform button → **Load Kokoro voice**. The first
-   run downloads about 210 MB from Hugging Face and then compiles/warms the Core ML
-   models. Keep the app open; this can take a few minutes.
+1. Launch ReadAloud → tap the waveform button → **Load Kokoro voice**. Nothing is
+   downloaded: the model is inside the app, and the first load compiles it for Core
+   ML, which takes a few minutes. Keep the app open.
 2. Tap **Speak test sentence**. You should hear Kokoro within roughly a second of
-   tapping after warmup.
+   tapping after warmup. Then pick another voice in the **Voice** list — the same
+   sentence should immediately come back in the new voice.
 3. Open an article in Safari → tap the ReadAloud toolbar button. The article opens
    in the reader and is saved in the library. The footer under the library list
    says which handoff was used: App Group, URL fetch or manual paste.
@@ -218,7 +227,14 @@ task only makes a missed deadline loud instead of silent. Enabling iTunes
   every move; the article text never is.
 - `UIBackgroundModes: audio` is set. Now Playing metadata, remote commands and
   speed control are Phase 2.
-- Model files are cached in Application Support and excluded from backup.
+- The Kokoro runtime bundle is a folder reference at
+  `Sources/App/Resources/KokoroRuntime` and is not committed. CI downloads it from
+  the `kokoro-bundle-6b3bbac-15s-28v` release and unpacks it before `xcodegen
+  generate`; a local build needs the same folder or the app reports a missing
+  bundle. Compiled Core ML models go to `Application Support/KokoroCompiledModels`,
+  excluded from backup.
+- Voice choice lives in `UserDefaults` under `kokoro.voiceID` and is validated
+  against the catalogue, so an unknown or removed voice falls back to `af_heart`.
 - No secrets belong in this repo. Never commit an Apple ID password, app-specific
   password, or API key.
 

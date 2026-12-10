@@ -9,6 +9,7 @@ struct VoiceSettingsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     voiceSection
+                    voicePicker
                     testSection
                     safariInstructions
                 }
@@ -67,10 +68,66 @@ struct VoiceSettingsView: View {
         }
     }
 
+    private var voicePicker: some View {
+        GroupBox("Voice") {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Kokoro ships 28 English voices. A switch takes effect on the next sentence.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+
+                ForEach(KokoroVoice.sections) { section in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(section.title)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+
+                        ForEach(section.voices) { voice in
+                            voiceRow(voice)
+                        }
+                    }
+                }
+            }
+            .padding(.top, 4)
+        }
+    }
+
+    private func voiceRow(_ voice: KokoroVoice) -> some View {
+        let isSelected = speech.selectedVoice.id == voice.id
+
+        return Button {
+            speech.selectVoice(voice)
+            if speech.isReady {
+                speech.playTestSentence()
+            }
+        } label: {
+            HStack(spacing: 8) {
+                Text(voice.name)
+                    .font(.subheadline.weight(isSelected ? .semibold : .regular))
+
+                Spacer()
+
+                Text(voice.id.rawValue)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.tertiary)
+
+                if isSelected {
+                    Image(systemName: "checkmark")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Color.accentColor)
+                }
+            }
+            .contentShape(Rectangle())
+            .padding(.vertical, 5)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(voice.name), \(voice.sectionTitle)")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
     private var testSection: some View {
         GroupBox("Quick test") {
             VStack(alignment: .leading, spacing: 10) {
-                Text("A fixed sentence proves the voice works before debugging an import.")
+                Text("Speaks a fixed sentence in \(speech.selectedVoice.name) to prove the voice works before debugging an import.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
 
