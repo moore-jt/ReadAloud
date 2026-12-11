@@ -10,22 +10,18 @@ and DRM-free books aloud with a good local voice. All speech runs on the iPhone.
 
 ## Next step
 
-**Waiting on the user:** install the build with the four UI updates (series in the
-library, full-screen player, speed slider, lock screen image and progress bar), then:
+The user tested `dist/0.5.0-ui/ReadAloud-unsigned.ipa` (commit `79f1d48`, CI run
+`48700251761`) on the phone. These worked: the first article keeps playing while another
+is open, the player bar expands to full screen, the lock screen shows the icon and a
+draggable progress bar, and swiping a series shows **Delete series**.
 
-1. Play an article, go back, open another one. The first keeps playing; Play on the
-   second switches to it. Same while the first is paused.
-2. Tap the player bar. It grows to full screen; swipe down or the chevron closes it.
-3. Let a series advance with the full-screen player open. It follows.
-4. Expand a series, open its first article, play it. The second starts afterward.
-5. Swipe a series row: **Delete series** appears and its articles return to the list.
-6. Delete a solo article; the right one goes. (Delete inside a series removes the
-   article everywhere.)
-7. Move the speed slider, relaunch; the speed is kept.
-8. On the lock screen and in the car: the icon shows, and the progress bar can be
-   dragged, including at 1.5×.
-9. Open another article while one plays and check the spacing between the reader
-   controls and the player bar.
+Not reported yet:
+
+1. Let a series advance with the full-screen player open. It should follow.
+2. Expand a series, play its first article. The second should start afterward.
+3. Delete a solo article; the right one goes.
+4. Move the speed slider, relaunch; the speed is kept.
+5. CarPlay shows the icon and progress bar.
 
 The series build before this was tested on the phone on 2026-12-10 and worked.
 

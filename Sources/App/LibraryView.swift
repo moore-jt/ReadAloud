@@ -191,13 +191,18 @@ struct LibraryView: View {
                 .modifier(articleActions(article))
             }
         } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(series.name)
-                    .font(.headline)
-                    .lineLimit(2)
-                Text(summary(of: members))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(series.name)
+                        .font(.headline)
+                        .lineLimit(2)
+                    Text(summary(of: members))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                seriesPlayButton(series, members: members)
             }
             .padding(.vertical, 2)
             .swipeActions {
@@ -209,6 +214,27 @@ struct LibraryView: View {
                 }
             }
         }
+    }
+
+    private func seriesPlayButton(_ series: Series, members: [Article]) -> some View {
+        let isLoaded = speech.seriesID == series.id && speech.holdsAudio && !speech.hasFinished
+        let isPlaying = isLoaded && speech.isPlaying
+
+        return Button {
+            if isLoaded {
+                speech.togglePlayback()
+            } else {
+                speech.play(series, in: library)
+            }
+        } label: {
+            Image(systemName: isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                .font(.title)
+                .frame(width: 44, height: 44)
+        }
+        // Keeps the tap from also opening or closing the series.
+        .buttonStyle(.borderless)
+        .disabled(!isLoaded && !members.contains { $0.audioStarts != nil })
+        .accessibilityLabel(isPlaying ? "Pause \(series.name)" : "Play \(series.name)")
     }
 
     private func summary(of members: [Article]) -> String {

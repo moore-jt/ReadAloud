@@ -640,8 +640,10 @@ final class SpeechController: ObservableObject {
         library.markFinished(id)
 
         var next: UUID?
-        if let series = library.series.first(where: { $0.id == seriesID }),
-           let upNext = series.next(after: id, where: { library.isReadyToPlay($0) }) {
+        // Any article in a series moves on, however it was started, and a next
+        // article that was heard before plays again.
+        if let series = series(holding: id, preferring: seriesID, in: library),
+           let upNext = series.next(after: id, where: { library.article($0)?.audioStarts != nil }) {
             play(series, from: upNext, in: library)
             next = upNext
         }
@@ -654,13 +656,21 @@ final class SpeechController: ObservableObject {
         return next
     }
 
-    /// Keeps playing through `id` after the loaded article, if it belongs to it.
-    func join(_ id: UUID?, in library: LibraryStore) {
-        guard let articleID,
-              library.series.first(where: { $0.id == id })?.articleIDs.contains(articleID) == true
+    /// Puts the loaded article in its series, preferring the one it was opened from.
+    func join(_ preferred: UUID?, in library: LibraryStore) {
+        guard let articleID, let found = series(holding: articleID, preferring: preferred, in: library)
         else { return }
         seriesLibrary = library
-        seriesID = id
+        seriesID = found.id
+    }
+
+    /// An article can be in several series: the preferred one, else the one
+    /// already playing, else the first.
+    private func series(holding id: UUID, preferring preferred: UUID?, in library: LibraryStore) -> Series? {
+        let holding = library.series.filter { $0.articleIDs.contains(id) }
+        return holding.first { $0.id == preferred }
+            ?? holding.first { $0.id == seriesID }
+            ?? holding.first
     }
 
     /// Drops the article from the player, if it is the one loaded.
