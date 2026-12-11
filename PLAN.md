@@ -10,52 +10,52 @@ and DRM-free books aloud with a good local voice. All speech runs on the iPhone.
 
 ## Next step
 
-**Waiting on the user:** install `dist/0.5.0-cleanup/ReadAloud-unsigned.ipa` with
-Sideloadly, then:
+**Waiting on the user:** install the build with the four UI updates (series in the
+library, full-screen player, speed slider, lock screen image and progress bar), then:
 
-1. Re-import the web article that showed "end.Next" in the in-app browser.
-2. Import a messy PDF and check the [automatic cleanup](#text-cleanup-fix).
-3. Run **Clean up text** and report the changed / unchanged / rejected counts. Those
-   decide the rest of the model fix (step 2 below).
-4. Run the phone test below.
+1. Play an article, go back, open another one. The first keeps playing; Play on the
+   second switches to it. Same while the first is paused.
+2. Tap the player bar. It grows to full screen; swipe down or the chevron closes it.
+3. Let a series advance with the full-screen player open. It follows.
+4. Expand a series, open its first article, play it. The second starts afterward.
+5. Swipe a series row: **Delete series** appears and its articles return to the list.
+6. Delete a solo article; the right one goes. (Delete inside a series removes the
+   article everywhere.)
+7. Move the speed slider, relaunch; the speed is kept.
+8. On the lock screen and in the car: the icon shows, and the progress bar can be
+   dragged, including at 1.5×.
+9. Open another article while one plays and check the spacing between the reader
+   controls and the player bar.
 
-### Series (written 2026-12-10, on `ui-refresh`)
+The series build before this was tested on the phone on 2026-12-10 and worked.
 
-Ordered sets of articles that play one after another, saved in `series.json`.
-Long-press an article to add it; a series can also auto-add new articles by website or
-title words. Series audio is prepared while the app is on screen. **Delete finished
-articles** (Settings, off by default) removes any article that plays to the end.
+Open, only if the user asks:
 
-Phone tests once it builds:
-
-1. Play a two-article series and lock the phone. The second article must start.
-2. Leave the app open with unprepared series articles; they prepare one at a time.
-3. Lock the phone during that preparation. It must not crash.
-4. Turn on Delete finished articles and let one finish. It leaves the library.
-5. Run **Clean up text**. It replaces the article's text (no copy, no undo) and
-   deletes its saved audio.
+- Merge `ui-refresh` into `main` (not done; `main` is 4 commits behind).
+- Optional model cleanup: the changed / unchanged / rejected counts from **Clean up
+  text** were never reported. They decide the rest of [that fix](#text-cleanup-fix).
+- Not reported either way: the web paragraph fix ("end.Next") and automatic PDF cleanup.
 
 ### State on 2026-12-10
 
-- `main` at `18d5f1c` is pushed and **builds** (run `48619075796`). It adds the text
-  cleanup fix, the web paragraph fix, following in-app browsing (Original tab → Text
-  loads the new page), and Play starting after the first sentence. None of these has
-  run on the phone.
-- An earlier 0.5.0 build was tried on the phone: model cleanup changed nothing, and web
-  text ran sentences together. Other results were not reported.
-- Tag `v0.4.2` is the last version known to work on the phone (screen on).
+- `ui-refresh` at `eee521a` is pushed, **builds** (run `48671308659`) and is the version
+  on the phone: `dist/0.5.0-series/ReadAloud-unsigned.ipa`. The app is named Lectern.
 - The repo is public since 2026-12-10, after GitHub billing blocked the private build.
+- CI runs by itself only on `main`. For another branch:
+  `gh workflow run ios.yml --ref <branch>`.
+- No Swift on this PC. The `swift:6.1` Docker image runs the `tools/check-cleanup`
+  command from `ios.yml` and `swiftc -parse` on the sources; only CI compiles the app.
 
-### Test on the phone
+### Series
 
-1. Press Play on a short article and lock the phone while it says "Preparing audio".
-   It must not crash; preparation pauses until unlock.
-2. Once playing, lock the phone and let it run to the end.
-3. Speed slider, Share audio file, Delete saved audio (needed to re-render after a
-   voice change), Clean up text (880 MB download first; keep the app on screen).
+Ordered sets of articles that play one after another, saved in `series.json`
+(`Series.swift`, `SeriesView.swift`). Long-press an article to add it; a series can also
+auto-add new articles by website or title words. Series audio is prepared while the app
+is on screen. **Delete finished articles** (Settings, off by default) removes any
+article that plays to the end. **Clean up text** replaces the article's text (no copy,
+no undo) and deletes its saved audio.
 
-Untested risks: the cleanup model may prefix its output ("Here is the repaired
-text:"); locking during cleanup may crash (it uses the GPU); AAC bitrate unverified.
+Left out on purpose: shuffle, CarPlay, Siri/Shortcuts, lock screen skip by article.
 
 ### Crash history
 
@@ -247,7 +247,7 @@ Optional Chatterbox Nano. (The speed slider landed early in 0.5.0.)
   (`BrowserPage.swift`).
 - **Background audio.** Partly fixed: the audio engine stays running between sentences
   (`KeepAliveSpeechSink`) and lock screen controls were added, but it still crashes
-  after a few sentences. See [Next step](#next-step) for the 0.5.0 fix.
+  after a few sentences. See [Crash history](#crash-history) for the 0.5.0 fix.
 - **By design.** Force-quitting the app, or leaving the reader for the library, stops
   playback.
 

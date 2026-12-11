@@ -5,6 +5,8 @@ import SwiftUI
 /// which is saved to the library as it changes.
 struct ReaderView: View {
     let articleID: UUID
+    /// The series this article was opened from, if any.
+    var seriesID: UUID? = nil
 
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var speech: SpeechController
@@ -16,6 +18,7 @@ struct ReaderView: View {
     @State private var loadError: String?
     @State private var showVoice = false
     @State private var showOriginal = false
+    @State private var showSpeed = false
     @State private var isFollowingPage = false
     @State private var pageError: String?
     @StateObject private var page = BrowserPage()
@@ -28,8 +31,14 @@ struct ReaderView: View {
         library.article(articleID)
     }
 
+    /// Whether the player holds this article. Another one may be playing while
+    /// this one is only being read.
+    private var isCurrent: Bool {
+        speech.articleID == articleID
+    }
+
     private var highlightIndex: Int? {
-        speech.articleID == articleID ? speech.currentIndex : nil
+        isCurrent ? speech.currentIndex : article?.position
     }
 
     var body: some View {
@@ -101,6 +110,7 @@ struct ReaderView: View {
     private func actions(_ article: Article) -> some View {
         Menu {
             Button {
+                // Playing audio would keep the app, and the model, running locked.
                 speech.pause()
                 Task {
                     // The voice and the cleanup model must not run together.
@@ -267,7 +277,12 @@ struct ReaderView: View {
             )
             .contentShape(Rectangle())
             .onTapGesture {
-                speech.seek(to: index)
+                if isCurrent {
+                    speech.seek(to: index)
+                } else {
+                    // Sets where Play will start, without interrupting.
+                    library.setPosition(index, for: articleID)
+                }
             }
     }
 
@@ -301,7 +316,7 @@ struct ReaderView: View {
                 .padding(.horizontal)
             }
 
-            if !speech.canPlay {
+            if !canPlayThis {
                 Button {
                     showVoice = true
                 } label: {
@@ -315,7 +330,7 @@ struct ReaderView: View {
             }
 
             HStack {
-                speedMenu
+                speedButton
 
                 Spacer()
 
@@ -327,24 +342,26 @@ struct ReaderView: View {
                             .font(.title3)
                             .frame(width: 44, height: 44)
                     }
-                    .disabled(speech.currentIndex <= 0 || speech.articleID != articleID)
+                    .disabled(speech.currentIndex <= 0 || !isCurrent)
                     .accessibilityLabel("Previous sentence")
 
                     Button {
+                        // Pressing Play here is what moves the player to this article.
+                        if !isCurrent { claim() }
                         if speech.filePlayer != nil || isPreparingThis {
                             speech.togglePlayback()
                         } else if let article {
                             speech.exportAudio(article, chunks: chunks, into: library, thenPlay: true)
                         }
                     } label: {
-                        Image(systemName: speech.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                        Image(systemName: isPlayingThis ? "pause.circle.fill" : "play.circle.fill")
                             .font(.system(size: 56))
                     }
                     .disabled(
-                        !speech.canPlay || speech.articleID != articleID
-                            || (speech.filePlayer == nil && !isPreparingThis && (isVoiceBusy || cleaner.job != nil))
+                        !canPlayThis
+                            || (article?.audioStarts == nil && !isPreparingThis && (isVoiceBusy || cleaner.job != nil))
                     )
-                    .accessibilityLabel(speech.isPlaying ? "Pause" : "Play")
+                    .accessibilityLabel(isPlayingThis ? "Pause" : "Play")
 
                     Button {
                         speech.next()
@@ -353,16 +370,14 @@ struct ReaderView: View {
                             .font(.title3)
                             .frame(width: 44, height: 44)
                     }
-                    .disabled(
-                        speech.currentIndex >= chunks.count - 1 || speech.articleID != articleID
-                    )
+                    .disabled(speech.currentIndex >= chunks.count - 1 || !isCurrent)
                     .accessibilityLabel("Next sentence")
                 }
                 .buttonStyle(.borderless)
 
                 Spacer()
 
-                // Balances the speed menu so Play stays centered.
+                // Balances the speed button so Play stays centered.
                 Color.clear.frame(width: 56, height: 1)
             }
             .padding(.horizontal)
@@ -376,13 +391,9 @@ struct ReaderView: View {
         .background(.bar)
     }
 
-    private var speedMenu: some View {
-        Menu {
-            Picker("Reading speed", selection: $speech.speed) {
-                ForEach([0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2] as [Float], id: \.self) { speed in
-                    Text(speedText(speed)).tag(speed)
-                }
-            }
+    private var speedButton: some View {
+        Button {
+            showSpeed = true
         } label: {
             Text(speedText(speech.speed))
                 .font(.subheadline.weight(.semibold).monospacedDigit())
@@ -390,6 +401,37 @@ struct ReaderView: View {
         }
         .accessibilityLabel("Reading speed")
         .accessibilityValue(speedText(speech.speed))
+        .popover(isPresented: $showSpeed) {
+            speedSlider
+                .presentationCompactAdaptation(.popover)
+        }
+    }
+
+    private var speedSlider: some View {
+        VStack(spacing: 8) {
+            Text(speedText(speech.speed))
+                .font(.title3.weight(.semibold).monospacedDigit())
+                .accessibilityHidden(true)
+
+            // Rounded here because a stepped Slider draws a tick for every step.
+            Slider(
+                value: Binding(
+                    get: { speech.speed },
+                    set: { speech.speed = ($0 * 20).rounded() / 20 }
+                ),
+                in: 0.5...2
+            ) {
+                Text("Reading speed")
+            } minimumValueLabel: {
+                Text("0.5×")
+            } maximumValueLabel: {
+                Text("2×")
+            }
+            .font(.caption)
+            .accessibilityValue(speedText(speech.speed))
+        }
+        .padding()
+        .frame(width: 300)
     }
 
     /// Series preparation gives way, so it does not count.
@@ -401,6 +443,27 @@ struct ReaderView: View {
         speech.export?.articleID == articleID
     }
 
+    private var isPlayingThis: Bool {
+        isCurrent && speech.isPlaying
+    }
+
+    private var canPlayThis: Bool {
+        speech.isReady || article?.audioStarts != nil
+    }
+
+    /// Points the player at this article, which stops whatever else it held.
+    private func claim() {
+        guard let article else { return }
+        speech.prepare(
+            articleID: articleID,
+            title: article.displayTitle,
+            chunks: chunks,
+            startIndex: min(article.position, max(0, chunks.count - 1))
+        )
+        speech.join(seriesID, in: library)
+        useSavedAudio()
+    }
+
     private func speedText(_ speed: Float) -> String {
         String(format: "%g×", speed)
     }
@@ -409,7 +472,7 @@ struct ReaderView: View {
         let total = chunks.count
         guard total > 0 else { return "" }
 
-        let index = min(speech.currentIndex, total - 1)
+        let index = min(highlightIndex ?? 0, total - 1)
         let percent = Int((Double(index) / Double(total) * 100).rounded())
         return "Sentence \(index + 1) of \(total) · \(percent)%"
     }
@@ -438,13 +501,8 @@ struct ReaderView: View {
         // A series can move on while the text is being split.
         guard !Task.isCancelled else { return }
         chunks = computed
-        speech.prepare(
-            articleID: articleID,
-            title: article.displayTitle,
-            chunks: computed,
-            startIndex: min(article.position, max(0, computed.count - 1))
-        )
-        useSavedAudio()
+        // Opening an article must not push another out of the player.
+        if isCurrent || !speech.holdsAudio { claim() }
         isLoading = false
     }
 }

@@ -8,27 +8,44 @@ struct ContentView: View {
 
     @State private var path: [UUID] = []
     @State private var showVoice = false
+    /// The series the open reader was reached through.
+    @State private var readerSeries: UUID?
+    /// The article in the full-screen player, while it is up.
+    @State private var playerID: UUID?
+    /// Which mini player the full-screen one grew out of; nil is the library's.
+    @State private var playerSource: UUID?
+    @Namespace private var playerZoom
 
     var body: some View {
         NavigationStack(path: $path) {
-            LibraryView(path: $path, showVoice: $showVoice)
-                .safeAreaInset(edge: .bottom) { miniPlayer }
+            LibraryView(path: $path, readerSeries: $readerSeries, showVoice: $showVoice)
+                .safeAreaInset(edge: .bottom) { miniPlayer(on: nil) }
                 .navigationDestination(for: UUID.self) { id in
                     // A new article gets a fresh reader and web view.
-                    ReaderView(articleID: id)
+                    ReaderView(articleID: id, seriesID: readerSeries)
                         .id(id)
+                        .safeAreaInset(edge: .bottom, spacing: 0) { miniPlayer(on: id) }
                 }
         }
         .sheet(isPresented: $showVoice) {
             VoiceSettingsView()
         }
-        .alert("Audio problem", isPresented: Binding(
-            get: { speech.exportError != nil },
-            set: { presented in if !presented { speech.exportError = nil } }
+        .modifier(AudioProblemAlert(isActive: playerID == nil))
+        .fullScreenCover(isPresented: Binding(
+            get: { playerID != nil },
+            set: { presented in if !presented { playerID = nil } }
         )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(speech.exportError ?? "")
+            fullPlayer
+        }
+        // The full-screen player follows a series to its next article. Cleanup
+        // unloads the player but keeps the article, so only deletion closes it.
+        .onChange(of: speech.articleID) { _, id in
+            guard let shown = playerID else { return }
+            if let id {
+                playerID = id
+            } else if library.article(shown) == nil {
+                playerID = nil
+            }
         }
         .onChange(of: speech.pendingImport) { _, _ in
             openPendingImport()
@@ -85,18 +102,43 @@ struct ContentView: View {
             return
         }
 
+        playerID = nil
         path = [article.id]
     }
 
-    /// Shown only when there is audio that Play can actually start.
+    private var fullPlayer: some View {
+        NavigationStack {
+            if let id = playerID {
+                ReaderView(articleID: id, seriesID: speech.seriesID)
+                    .id(id)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button {
+                                playerID = nil
+                            } label: {
+                                Image(systemName: "chevron.down")
+                            }
+                            .accessibilityLabel("Close player")
+                        }
+                    }
+            }
+        }
+        .modifier(AudioProblemAlert(isActive: true))
+        .navigationTransition(.zoom(sourceID: playerSource, in: playerZoom))
+    }
+
+    /// Shown only when there is audio that Play can actually start, and not
+    /// under the reader that already has the controls for it.
     @ViewBuilder
-    private var miniPlayer: some View {
+    private func miniPlayer(on reader: UUID?) -> some View {
         if let id = speech.articleID,
-           speech.filePlayer != nil || speech.export?.articleID == id,
+           id != reader,
+           speech.holdsAudio,
            let article = library.article(id) {
             HStack(spacing: 8) {
                 Button {
-                    path = [id]
+                    playerSource = reader
+                    playerID = id
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(article.displayTitle)
@@ -110,7 +152,7 @@ struct ContentView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityHint("Opens the article")
+                .accessibilityHint("Opens the full-screen player")
 
                 Button {
                     speech.togglePlayback()
@@ -125,8 +167,27 @@ struct ContentView: View {
             .padding(.trailing, 8)
             .padding(.vertical, 6)
             .glassEffect(.regular, in: .capsule)
+            .matchedTransitionSource(id: reader, in: playerZoom)
             .padding(.horizontal)
             .padding(.bottom, 8)
+        }
+    }
+}
+
+/// Only the screen on top can present it, so the root stands down while the
+/// full-screen player is up.
+private struct AudioProblemAlert: ViewModifier {
+    let isActive: Bool
+    @EnvironmentObject private var speech: SpeechController
+
+    func body(content: Content) -> some View {
+        content.alert("Audio problem", isPresented: Binding(
+            get: { isActive && speech.exportError != nil },
+            set: { presented in if !presented { speech.exportError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(speech.exportError ?? "")
         }
     }
 }

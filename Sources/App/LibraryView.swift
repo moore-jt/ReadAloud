@@ -6,6 +6,7 @@ struct LibraryView: View {
     @EnvironmentObject private var cleaner: TextCleaner
 
     @Binding var path: [UUID]
+    @Binding var readerSeries: UUID?
     @Binding var showVoice: Bool
 
     @State private var isImporting = false
@@ -15,9 +16,24 @@ struct LibraryView: View {
     /// The article waiting to go into a series that is being named.
     @State private var newSeriesArticle: UUID?
     @State private var newSeriesName = ""
+    @State private var expanded: Set<UUID> = []
+
+    /// Articles that are not in any series.
+    private var soloArticles: [Article] {
+        let grouped = Set(library.series.flatMap(\.articleIDs))
+        return library.articles.filter { !grouped.contains($0.id) }
+    }
 
     var body: some View {
         List {
+            if !library.series.isEmpty {
+                Section("Series") {
+                    ForEach(library.series) { series in
+                        seriesGroup(series)
+                    }
+                }
+            }
+
             Section {
                 if library.articles.isEmpty {
                     ContentUnavailableView {
@@ -31,23 +47,16 @@ struct LibraryView: View {
                             .foregroundStyle(Color(.systemBackground))
                     }
                 } else {
-                    ForEach(library.articles) { article in
+                    ForEach(soloArticles) { article in
                         NavigationLink(value: article.id) {
                             row(article)
                         }
-                        .swipeActions(edge: .leading) {
-                            if article.audioStarts == nil {
-                                Button {
-                                    saveAudio(article)
-                                } label: {
-                                    Label("Save audio", systemImage: "square.and.arrow.down")
-                                }
-                                .tint(.accentColor)
-                            }
-                        }
-                        .contextMenu { seriesMenu(article) }
+                        .modifier(articleActions(article))
                     }
-                    .onDelete(perform: delete)
+                }
+            } header: {
+                if !library.series.isEmpty && !soloArticles.isEmpty {
+                    Text("Articles")
                 }
             } footer: {
                 Text(speech.handoffDescription)
@@ -155,6 +164,68 @@ struct LibraryView: View {
         }
     }
 
+    private func seriesGroup(_ series: Series) -> some View {
+        let members = series.articleIDs.compactMap { library.article($0) }
+
+        return DisclosureGroup(isExpanded: Binding(
+            get: { expanded.contains(series.id) },
+            set: { isOpen in
+                if isOpen { expanded.insert(series.id) } else { expanded.remove(series.id) }
+            }
+        )) {
+            if members.isEmpty {
+                Text("No articles yet. Long-press an article to add it.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(members) { article in
+                Button {
+                    readerSeries = series.id
+                    path = [article.id]
+                } label: {
+                    row(article)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .foregroundStyle(.primary)
+                .modifier(articleActions(article))
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(series.name)
+                    .font(.headline)
+                    .lineLimit(2)
+                Text(summary(of: members))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.vertical, 2)
+            .swipeActions {
+                // Only the series goes; its articles return to the main list.
+                Button("Delete series", role: .destructive) {
+                    if let index = library.series.firstIndex(where: { $0.id == series.id }) {
+                        library.deleteSeries(at: [index])
+                    }
+                }
+            }
+        }
+    }
+
+    private func summary(of members: [Article]) -> String {
+        let count = members.count == 1 ? "1 article" : "\(members.count) articles"
+        let finished = members.filter(\.isFinished).count
+        return finished == 0 ? count : "\(count) · \(finished) finished"
+    }
+
+    private func articleActions(_ article: Article) -> ArticleActions<some View> {
+        ArticleActions(
+            canSave: article.audioStarts == nil,
+            save: { saveAudio(article) },
+            delete: { delete(article.id) },
+            menu: seriesMenu(article)
+        )
+    }
+
     private func seriesMenu(_ article: Article) -> some View {
         Menu {
             ForEach(library.series) { series in
@@ -193,11 +264,10 @@ struct LibraryView: View {
     }
 
     /// Audio keeps playing outside the reader, so deleting has to stop it.
-    private func delete(at offsets: IndexSet) {
-        let ids = offsets.map { library.articles[$0].id }
-        if let id = speech.export?.articleID, ids.contains(id) { speech.cancelExport() }
-        if let id = speech.articleID, ids.contains(id) { speech.pause() }
-        library.delete(at: offsets)
+    private func delete(_ id: UUID) {
+        if speech.export?.articleID == id { speech.cancelExport() }
+        speech.forget(id)
+        library.delete(id)
     }
 
     private func row(_ article: Article) -> some View {
@@ -207,6 +277,11 @@ struct LibraryView: View {
                 .lineLimit(2)
 
             HStack(spacing: 6) {
+                if speech.isPlaying && speech.articleID == article.id {
+                    Image(systemName: "speaker.wave.2.fill")
+                        .foregroundStyle(Color.accentColor)
+                        .accessibilityLabel("Now playing")
+                }
                 if article.audioStarts != nil {
                     Image(systemName: "headphones")
                         .accessibilityLabel("Saved audio")
@@ -248,9 +323,35 @@ struct LibraryView: View {
     }
 }
 
+/// Swipe and long-press actions shared by solo rows and rows inside a series.
+private struct ArticleActions<MenuContent: View>: ViewModifier {
+    let canSave: Bool
+    let save: () -> Void
+    let delete: () -> Void
+    let menu: MenuContent
+
+    func body(content: Content) -> some View {
+        content
+            .swipeActions(edge: .leading) {
+                if canSave {
+                    Button(action: save) {
+                        Label("Save audio", systemImage: "square.and.arrow.down")
+                    }
+                    .tint(.accentColor)
+                }
+            }
+            .swipeActions(edge: .trailing) {
+                Button(role: .destructive, action: delete) {
+                    Label("Delete", systemImage: "trash")
+                }
+            }
+            .contextMenu { menu }
+    }
+}
+
 #Preview {
     NavigationStack {
-        LibraryView(path: .constant([UUID]()), showVoice: .constant(false))
+        LibraryView(path: .constant([UUID]()), readerSeries: .constant(nil), showVoice: .constant(false))
             .environmentObject(LibraryStore())
             .environmentObject(SpeechController())
             .environmentObject(TextCleaner())

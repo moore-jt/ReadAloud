@@ -60,6 +60,8 @@ final class SpeechController: ObservableObject {
             filePlayer?.rate = speed
             sentencePlayer?.rate = speed
             UserDefaults.standard.set(speed, forKey: "playback.speed")
+            // The lock screen bar advances at this rate.
+            if articleID != nil { updateNowPlaying() }
         }
     }
 
@@ -113,6 +115,11 @@ final class SpeechController: ObservableObject {
         modelState == .ready
     }
 
+    /// The loaded article is playing, or has audio ready to resume.
+    var holdsAudio: Bool {
+        isPlaying || filePlayer != nil || (export != nil && export?.articleID == articleID)
+    }
+
     /// Saved audio needs no model.
     var canPlay: Bool {
         isReady || filePlayer != nil
@@ -135,6 +142,13 @@ final class SpeechController: ObservableObject {
         register(commands.togglePlayPauseCommand) { $0.togglePlayback() }
         register(commands.nextTrackCommand) { $0.next() }
         register(commands.previousTrackCommand) { $0.previous() }
+        commands.changePlaybackPositionCommand.addTarget { [weak self] event in
+            guard let time = (event as? MPChangePlaybackPositionCommandEvent)?.positionTime else {
+                return .commandFailed
+            }
+            Task { @MainActor in self?.seek(toTime: time) }
+            return .success
+        }
 
         // A phone call or another app taking the audio.
         NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)
@@ -297,6 +311,7 @@ final class SpeechController: ObservableObject {
             speakCurrentChunk()
         } else {
             isPlaying = false
+            cueSavedAudio()
         }
     }
 
@@ -309,6 +324,7 @@ final class SpeechController: ObservableObject {
             speakCurrentChunk()
         } else {
             isPlaying = false
+            cueSavedAudio()
         }
     }
 
@@ -319,7 +335,30 @@ final class SpeechController: ObservableObject {
         hasFinished = false
         if wasPlaying {
             speakCurrentChunk()
+        } else {
+            cueSavedAudio()
         }
+    }
+
+    /// A drag on the lock screen bar. While paused it snaps to the start of
+    /// the sentence, which is where Play resumes.
+    private func seek(toTime time: Double) {
+        guard let filePlayer, !chunks.isEmpty, sentenceStarts.count == chunks.count else { return }
+        let target = min(max(0, time), filePlayer.duration)
+        currentIndex = sentenceStarts.lastIndex { $0 <= target } ?? 0
+        hasFinished = false
+        if isPlaying {
+            playSavedAudio(filePlayer, offset: max(0, target - sentenceStarts[currentIndex]))
+        } else {
+            cueSavedAudio()
+        }
+    }
+
+    /// Moves the paused file to the current sentence, so the lock screen shows it.
+    private func cueSavedAudio() {
+        guard let filePlayer, sentenceStarts.indices.contains(currentIndex) else { return }
+        filePlayer.currentTime = sentenceStarts[currentIndex]
+        updateNowPlaying()
     }
 
     /// Speaks a fixed sentence without touching the article playback context,
@@ -435,7 +474,11 @@ final class SpeechController: ObservableObject {
         loaded.delegate = fileEnd
         sentenceStarts = starts
         filePlayer = loaded
-        if wasPlaying { playSavedAudio(loaded, offset: offset) }
+        if wasPlaying {
+            playSavedAudio(loaded, offset: offset)
+        } else if sentenceStarts.indices.contains(currentIndex) {
+            loaded.currentTime = sentenceStarts[currentIndex]
+        }
     }
 
     func exportAudio(
@@ -611,6 +654,15 @@ final class SpeechController: ObservableObject {
         return next
     }
 
+    /// Keeps playing through `id` after the loaded article, if it belongs to it.
+    func join(_ id: UUID?, in library: LibraryStore) {
+        guard let articleID,
+              library.series.first(where: { $0.id == id })?.articleIDs.contains(articleID) == true
+        else { return }
+        seriesLibrary = library
+        seriesID = id
+    }
+
     /// Drops the article from the player, if it is the one loaded.
     func forget(_ id: UUID) {
         if articleID == id { unload() }
@@ -663,7 +715,6 @@ final class SpeechController: ObservableObject {
         }
 
         guard url.host == "import" else { return }
-        pause()
 
         let component = url.pathComponents.dropFirst().first ?? ""
         if component == "clipboard" {
@@ -688,8 +739,6 @@ final class SpeechController: ObservableObject {
     }
 
     func importClipboard() {
-        pause()
-
         guard let text = UIPasteboard.general.string?
             .trimmingCharacters(in: .whitespacesAndNewlines),
               !text.isEmpty
@@ -707,7 +756,6 @@ final class SpeechController: ObservableObject {
 
     /// Saves and opens a page the reader's web view browsed to.
     func open(_ payload: ImportPayload) {
-        pause()
         accept(payload, handoff: "Web page")
     }
 
@@ -750,7 +798,6 @@ final class SpeechController: ObservableObject {
     }
 
     private func fetchPage(_ targetURL: URL) {
-        pause()
         detail = "Fetching the article text from its URL…"
         handoffDescription = "URL fetch in progress"
 
@@ -794,11 +841,28 @@ final class SpeechController: ObservableObject {
 
     private func updateNowPlaying() {
         guard !chunks.isEmpty else { return }
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = [
+        var info: [String: Any] = [
             MPMediaItemPropertyTitle: articleTitle,
             MPMediaItemPropertyArtist: seriesLabel ?? "Sentence \(currentIndex + 1) of \(chunks.count)",
-            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? Double(speed) : 0,
+            MPNowPlayingInfoPropertyDefaultPlaybackRate: 1.0
         ]
+        info[MPMediaItemPropertyArtwork] = Self.artwork
+        // Without a saved file the total length is unknown, so no progress bar.
+        if let filePlayer {
+            info[MPMediaItemPropertyPlaybackDuration] = filePlayer.duration
+            // A finished player rewinds itself to zero.
+            info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = hasFinished ? filePlayer.duration : filePlayer.currentTime
+        }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+
+    private static let artwork = makeArtwork()
+
+    /// Not main-actor isolated: the system asks for the image on its own queue.
+    private nonisolated static func makeArtwork() -> MPMediaItemArtwork? {
+        guard let image = UIImage(named: "NowPlayingArt") else { return nil }
+        return MPMediaItemArtwork(boundsSize: image.size) { _ in image }
     }
 
     // MARK: - Audio
