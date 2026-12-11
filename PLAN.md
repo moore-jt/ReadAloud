@@ -13,14 +13,11 @@ and DRM-free books aloud with a good local voice. All speech runs on the iPhone.
 All the UI updates in `79f1d48` passed the phone tests, including CarPlay-related and
 series checks.
 
-**Waiting on the user:** test the latest `ui-refresh` build:
+Build `2e34e8b` (`dist/0.5.0-sentences/ReadAloud-unsigned.ipa`) is on the phone. Series
+playback from any article and the series-row play button passed.
 
-1. Open an article inside a series, press Play, let it end. The next one starts.
-2. The play button on a series row plays it without expanding or collapsing the row.
-3. Turn on **Smoother long sentences** (Settings, off by default), delete an article's
-   saved audio, play it, and listen to its long sentences.
-
-The next article needs saved audio (headphones icon), otherwise it is skipped.
+**Waiting on the user:** turn on **Smoother long sentences** (Settings, off by default),
+delete an article's saved audio, play it, and listen to its long sentences.
 
 **Smoother long sentences.** The voice library splits any sentence over about 140
 characters (or 128 phonemes) wherever it runs out of room. With the setting on,
