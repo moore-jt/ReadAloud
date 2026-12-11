@@ -4,6 +4,7 @@ struct VoiceSettingsView: View {
     @EnvironmentObject private var speech: SpeechController
     @Environment(\.dismiss) private var dismiss
     @AppStorage("deleteFinished") private var deleteFinished = false
+    @AppStorage("splitLongSentences") private var splitLongSentences = false
 
     var body: some View {
         NavigationStack {
@@ -12,6 +13,11 @@ struct VoiceSettingsView: View {
                     Toggle("Delete finished articles", isOn: $deleteFinished)
                 } footer: {
                     Text("When an article plays to the end, remove it from the library along with its text and saved audio. This cannot be undone.")
+                }
+                Section {
+                    Toggle("Smoother long sentences", isOn: $splitLongSentences)
+                } footer: {
+                    Text("Breaks long sentences at natural pauses so the voice does not stop partway through. Applies to audio prepared from now on. To redo an article, open it and choose Delete saved audio.")
                 }
                 voiceSection
                 voicePicker

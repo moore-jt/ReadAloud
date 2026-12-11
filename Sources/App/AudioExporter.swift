@@ -11,6 +11,7 @@ enum AudioExporter {
         _ chunks: [String],
         to url: URL,
         parts folder: URL,
+        splitLongSentences: Bool,
         synthesize: @Sendable (String) async throws -> KokoroAudio,
         playhead: @MainActor @Sendable () -> Int,
         rendered: @MainActor @Sendable (Int, URL?) -> Void
@@ -22,7 +23,18 @@ enum AudioExporter {
             var part: URL?
             // A divider such as "* * *" has nothing to say and would fail.
             if chunks[index].contains(where: { $0.isLetter || $0.isNumber }) {
-                let buffer = try await synthesize(chunks[index]).makePCMBuffer()
+                // The pieces stay in one part, so sentence numbers do not change.
+                let pieces = splitLongSentences ? LongSentence.pieces(of: chunks[index]) : [chunks[index]]
+                let spoken = pieces.filter { $0.contains { $0.isLetter || $0.isNumber } }
+                var samples: [Float] = []
+                for (number, piece) in spoken.enumerated() {
+                    try Task.checkCancellation()
+                    let audio = try await synthesize(piece)
+                    samples += LongSentence.trimmingSilence(
+                        audio.samples, leading: number > 0, trailing: number < spoken.count - 1
+                    )
+                }
+                let buffer = try KokoroAudio(samples: samples).makePCMBuffer()
                 let file = folder.appendingPathComponent("\(index).caf")
                 let writer = try AVAudioFile(forWriting: file, settings: buffer.format.settings)
                 try writer.write(from: buffer)

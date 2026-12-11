@@ -512,6 +512,7 @@ final class SpeechController: ObservableObject {
         UIApplication.shared.isIdleTimerDisabled = true
 
         let voice = selectedVoice.id
+        let splitLongSentences = UserDefaults.standard.bool(forKey: "splitLongSentences")
         let temporary = FileManager.default.temporaryDirectory
             .appendingPathComponent("\(article.id.uuidString).m4a")
         let parts = FileManager.default.temporaryDirectory
@@ -523,6 +524,7 @@ final class SpeechController: ObservableObject {
                     chunks,
                     to: temporary,
                     parts: parts,
+                    splitLongSentences: splitLongSentences,
                     synthesize: { text in
                         // Running the voice off screen crashes the app, so wait.
                         while await MainActor.run(body: { UIApplication.shared.applicationState }) != .active {

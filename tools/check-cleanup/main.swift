@@ -1,4 +1,4 @@
-// Run by CI: swiftc Sources/App/CleanupText.swift Sources/Core/ReadingText.swift Sources/Core/TidyText.swift Sources/Core/Series.swift tools/check-cleanup/main.swift
+// Run by CI: swiftc Sources/App/CleanupText.swift Sources/Core/ReadingText.swift Sources/Core/TidyText.swift Sources/Core/Series.swift Sources/Core/LongSentence.swift tools/check-cleanup/main.swift
 
 import Foundation
 
@@ -65,5 +65,25 @@ let queue = Series(name: "Queue", articleIDs: ids)
 check(queue.next(after: nil, where: { _ in true }) == ids[0], "a series starts at the top")
 check(queue.next(after: ids[0], where: { $0 != ids[1] }) == ids[2], "unplayable articles are skipped")
 check(queue.next(after: ids[2], where: { _ in true }) == nil, "it stops at the end")
+
+func pieces(_ text: String) -> [String] { LongSentence.pieces(of: text) }
+check(pieces(sentence) == [sentence], "a short sentence is not split")
+let proposal = "Although the committee had spent several months reviewing the proposal, its members could not agree on how the new funding should be divided among the schools."
+check(pieces(proposal) == ["Although the committee had spent several months reviewing the proposal,", "its members could not agree on how the new funding should be divided among the schools."], "it splits after a comma")
+let joined = "The committee had spent several months reviewing every part of the long proposal and its members still could not agree on it."
+check(pieces(joined).last?.hasPrefix("and its members") == true, "without punctuation it splits before a joining word")
+let dashed = "The committee had spent several months reviewing the proposal—every single page of it—before anyone on it said a word aloud."
+check(pieces(dashed).first?.hasSuffix("—") == true, "it splits after a dash")
+let endless = Array(repeating: "word", count: 100).joined(separator: " ")
+check(pieces(endless).allSatisfy { $0.count <= LongSentence.limit && $0.count >= 30 }, "pieces are neither too long nor tiny")
+check(pieces(endless).joined(separator: " ") == endless, "and no words are lost")
+let unbroken = String(repeating: "a", count: 300)
+check(pieces(unbroken) == [unbroken], "one giant word is left whole")
+
+let quiet = [Float](repeating: 0, count: 5_000)
+let clip = quiet + [0.5] + quiet
+check(LongSentence.trimmingSilence(clip, leading: true, trailing: true).count == 2_401, "seam silence is trimmed")
+check(LongSentence.trimmingSilence(clip, leading: false, trailing: false).count == clip.count, "outer silence stays")
+check(LongSentence.trimmingSilence(quiet, leading: true, trailing: true).count == quiet.count, "all silence is safe")
 
 print("cleanup checks passed")
