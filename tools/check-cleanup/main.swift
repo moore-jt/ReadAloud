@@ -1,4 +1,4 @@
-// Run by CI: swiftc Sources/App/CleanupText.swift Sources/Core/ReadingText.swift Sources/Core/TidyText.swift Sources/Core/Series.swift Sources/Core/LongSentence.swift tools/check-cleanup/main.swift
+// Run by CI: swiftc Sources/App/CleanupText.swift Sources/Core/ReadingText.swift Sources/Core/TidyText.swift Sources/Core/Series.swift Sources/Core/LongSentence.swift Sources/Core/Loudness.swift tools/check-cleanup/main.swift
 
 import Foundation
 
@@ -85,5 +85,11 @@ let clip = quiet + [0.5] + quiet
 check(LongSentence.trimmingSilence(clip, leading: true, trailing: true).count == 2_401, "seam silence is trimmed")
 check(LongSentence.trimmingSilence(clip, leading: false, trailing: false).count == clip.count, "outer silence stays")
 check(LongSentence.trimmingSilence(quiet, leading: true, trailing: true).count == quiet.count, "all silence is safe")
+
+func peak(_ samples: [Float]) -> Float { samples.map { abs($0) }.max() ?? 0 }
+check(abs(peak(Loudness.boosted([0.05, -0.05])) - 0.158) < 0.001, "quiet speech is raised to the target")
+check(abs(peak(Loudness.boosted([0.02, -0.02])) - 0.08) < 0.001, "the boost is capped")
+check(peak(Loudness.boosted([Float](repeating: 0.05, count: 100) + [0.9, -1])) <= Loudness.ceiling, "peaks stay under the ceiling")
+check(Loudness.boosted(quiet) == quiet, "silence stays silent")
 
 print("cleanup checks passed")

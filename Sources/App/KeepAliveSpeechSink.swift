@@ -30,7 +30,7 @@ final class KeepAliveSpeechSink: SpeechPlaybackSink {
 
     func enqueue(_ audio: KokoroAudio, played: @escaping @MainActor @Sendable () -> Void) throws {
         guard audio.sampleRate == 24_000, !audio.samples.isEmpty else { throw KokoroError.invalidAudioOutput }
-        let buffer = try audio.makePCMBuffer()
+        let buffer = try KokoroAudio(samples: Loudness.boosted(audio.samples)).makePCMBuffer()
         try start()
         node.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { @Sendable _ in
             Task { @MainActor in played() }

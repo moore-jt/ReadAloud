@@ -34,7 +34,7 @@ enum AudioExporter {
                         audio.samples, leading: number > 0, trailing: number < spoken.count - 1
                     )
                 }
-                let buffer = try KokoroAudio(samples: samples).makePCMBuffer()
+                let buffer = try KokoroAudio(samples: Loudness.boosted(samples)).makePCMBuffer()
                 let file = folder.appendingPathComponent("\(index).caf")
                 let writer = try AVAudioFile(forWriting: file, settings: buffer.format.settings)
                 try writer.write(from: buffer)
