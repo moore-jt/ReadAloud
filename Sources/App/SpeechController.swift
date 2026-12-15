@@ -795,8 +795,12 @@ final class SpeechController: ObservableObject {
     }
 
     /// Saves audio for the next series article that lacks it. Does nothing
-    /// while the voice is busy.
+    /// while the voice is busy, and stops if the setting is off.
     func prepareSeriesAudio(in library: LibraryStore, unless busy: Bool) {
+        guard UserDefaults.standard.object(forKey: "prepareSeriesAudio") as? Bool ?? true else {
+            stopAutoExport()
+            return
+        }
         guard !busy, isReady, export == nil, !isTestPlayback,
               UIApplication.shared.applicationState == .active
         else { return }

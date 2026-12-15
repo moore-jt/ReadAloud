@@ -5,10 +5,16 @@ struct VoiceSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("deleteFinished") private var deleteFinished = false
     @AppStorage("splitLongSentences") private var splitLongSentences = false
+    @AppStorage("prepareSeriesAudio") private var prepareSeriesAudio = true
 
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    Toggle("Save series audio automatically", isOn: $prepareSeriesAudio)
+                } footer: {
+                    Text("While Lectern is on screen, it saves audio for unfinished articles in your series. When off, save each article yourself.")
+                }
                 Section {
                     Toggle("Delete finished articles", isOn: $deleteFinished)
                 } footer: {

@@ -10,15 +10,15 @@ and DRM-free books aloud with a good local voice. All speech runs on the iPhone.
 
 ## Next step
 
-**Phonon 31M: written on branch `phonon-voice`, not pushed, not compiled.** Settings → Voice model switches
+**Phonon 31M: builds, not yet tested on the phone.** Settings → Voice model switches
 between Kokoro (default) and Phonon (`PhononVoice.swift`, FluidAudio 0.18.7 through
-`tools/fetch-fluidaudio.sh`). The Swift files parse; CI has not built them. Model:
+`tools/fetch-fluidaudio.sh`). Branch `phonon-voice` is pushed; run `49446337018` built
+`dist/0.5.0-phonon/ReadAloud-unsigned.ipa`. Model:
 [gradium/phonon-31m-en](https://huggingface.co/gradium/phonon-31m-en), Apache-2.0. If
 FluidAudio fails, Gradium's own [xn-ptts](https://github.com/gradium-ai/xn-ptts) is the
 alternative.
 
-1. Push the branch when the user says so, then
-   `gh workflow run ios.yml --ref <branch>`.
+1. Install that IPA with Sideloadly.
 2. First phone test: choose Phonon, **Load voice** (about 170 MB), then **Speak test
    sentence** twice. It reports seconds of audio against seconds of compute; read the
    second result, because the first includes warm-up. If it is slow or crashes, stop
@@ -31,8 +31,8 @@ voice picker yet; the pack holds 12 US, 13 British and 12 character voices). The
 deletes the old Chatterbox model at launch. Gradium's speed and quality figures were
 not measured through FluidAudio or on a 15 Pro Max.
 
-Chatterbox Nano (branch `chatterbox-voice`) was dropped: too slow, and it crashed
-preparing an article. Do not merge it. `dist/0.5.0-loudness/ReadAloud-unsigned.ipa` is
+Chatterbox Nano (branch deleted; last commit `d31c445`) was dropped: too slow, and it crashed
+preparing an article. `dist/0.5.0-loudness/ReadAloud-unsigned.ipa` is
 the last build without it.
 
 ### Earlier
@@ -75,7 +75,7 @@ Open, only if the user asks:
 Ordered sets of articles that play one after another, saved in `series.json`
 (`Series.swift`, `SeriesView.swift`). Long-press an article to add it; a series can also
 auto-add new articles by website or title words. Series audio is prepared while the app
-is on screen. **Delete finished articles** (Settings, off by default) removes any
+is on screen (Settings can turn this off; on by default). **Delete finished articles** (Settings, off by default) removes any
 article that plays to the end. **Clean up text** replaces the article's text (no copy,
 no undo) and deletes its saved audio.
 

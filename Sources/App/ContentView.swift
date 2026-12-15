@@ -8,6 +8,7 @@ struct ContentView: View {
 
     @State private var path: [UUID] = []
     @State private var showVoice = false
+    @AppStorage("prepareSeriesAudio") private var prepareSeriesAudio = true
     /// The series the open reader was reached through.
     @State private var readerSeries: UUID?
     /// The article in the full-screen player, while it is up.
@@ -84,7 +85,8 @@ struct ContentView: View {
             cleaner.job == nil,
             scenePhase == .active,
             library.series.flatMap(\.articleIDs),
-            library.articles.filter { $0.audioStarts != nil }.count
+            library.articles.filter { $0.audioStarts != nil }.count,
+            prepareSeriesAudio
         ]
     }
 
