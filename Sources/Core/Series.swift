@@ -9,6 +9,11 @@ struct Series: Identifiable, Codable, Hashable {
     var site = ""
     /// Comma-separated words or phrases; a new title holding any of them joins.
     var titleWords = ""
+    /// Optional so series saved before this existed still decode. Only an explicit
+    /// off stops the app loading this series' next chapters from the web.
+    var autoLoad: Bool?
+
+    var loadsChapters: Bool { autoLoad != false }
 
     /// Whether a new article should join. Either rule is enough.
     func matches(title: String, host: String?) -> Bool {

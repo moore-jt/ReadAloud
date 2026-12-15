@@ -9,6 +9,9 @@ struct ContentView: View {
     @State private var path: [UUID] = []
     @State private var showVoice = false
     @AppStorage("prepareSeriesAudio") private var prepareSeriesAudio = true
+    @AppStorage("loadChaptersAhead") private var loadChaptersAhead = false
+    @AppStorage("chaptersAhead") private var chaptersAhead = 2
+    @StateObject private var chapters = ChapterLoader()
     /// The series the open reader was reached through.
     @State private var readerSeries: UUID?
     /// The article in the full-screen player, while it is up.
@@ -31,6 +34,7 @@ struct ContentView: View {
         .sheet(isPresented: $showVoice) {
             VoiceSettingsView()
         }
+        .environmentObject(chapters)
         .modifier(AudioProblemAlert(isActive: playerID == nil))
         .fullScreenCover(isPresented: Binding(
             get: { playerID != nil },
@@ -54,7 +58,11 @@ struct ContentView: View {
         .onChange(of: audioQueueState) { _, _ in
             speech.prepareSeriesAudio(in: library, unless: cleaner.job != nil)
         }
+        .onChange(of: chapterQueueState) { _, _ in
+            chapters.loadAhead(in: library)
+        }
         .onAppear {
+            chapters.loadAhead(in: library)
             speech.onFinished = { [library, speech] id in
                 MainActor.assumeIsolated {
                     let next = speech.finish(id, in: library)
@@ -87,6 +95,18 @@ struct ContentView: View {
             library.series.flatMap(\.articleIDs),
             library.articles.filter { $0.audioStarts != nil }.count,
             prepareSeriesAudio
+        ]
+    }
+
+    /// Anything that can leave a series with fewer unread chapters than wanted.
+    private var chapterQueueState: [AnyHashable] {
+        [
+            library.series.flatMap(\.articleIDs),
+            library.series.map(\.loadsChapters),
+            library.articles.filter(\.isFinished).count,
+            loadChaptersAhead,
+            chaptersAhead,
+            scenePhase == .active
         ]
     }
 

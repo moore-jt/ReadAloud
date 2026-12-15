@@ -6,10 +6,20 @@ struct VoiceSettingsView: View {
     @AppStorage("deleteFinished") private var deleteFinished = false
     @AppStorage("splitLongSentences") private var splitLongSentences = false
     @AppStorage("prepareSeriesAudio") private var prepareSeriesAudio = true
+    @AppStorage("loadChaptersAhead") private var loadChaptersAhead = false
+    @AppStorage("chaptersAhead") private var chaptersAhead = 2
 
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    Toggle("Load next chapters automatically", isOn: $loadChaptersAhead)
+                    if loadChaptersAhead {
+                        Stepper("Keep \(chaptersAhead) chapter\(chaptersAhead == 1 ? "" : "s") ahead", value: $chaptersAhead, in: 1...10)
+                    }
+                } footer: {
+                    Text("For a series made of web pages, finds the page's Next Chapter link and saves that chapter, so the series never runs out. Each chapter is a page load, so it uses data. You can turn it off for a single series.")
+                }
                 Section {
                     Toggle("Save series audio automatically", isOn: $prepareSeriesAudio)
                 } footer: {

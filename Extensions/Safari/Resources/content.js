@@ -3,9 +3,42 @@
 
   // The app's in-app web view runs this file too and calls the function directly.
   globalThis.readAloudExtract = extractArticle;
+  globalThis.readAloudFindNext = findNext;
 
   if (!api?.runtime?.onMessage) {
     return;
+  }
+
+  // The next chapter's address, or null when there is none. Takes the first match
+  // from the most specific rule and stops there, so a disabled "Next" on the last
+  // chapter never falls through to some other link.
+  function findNext(doc = document, base = location.href) {
+    const label = (e) => (e.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+    const items = [...doc.querySelectorAll("a, link")];
+    const rules = [
+      (e) => (e.getAttribute("rel") || "").toLowerCase().split(/\s+/).includes("next"),
+      (e) => e.id === "next_chap", // Novelfull
+      // Royal Road's text is "Next <br> Chapter", so whitespace is collapsed first.
+      (e) => !label(e).includes("prev") && /^next\b.*\bchapter\b/.test(label(e)),
+      (e) => ["next", "›", "»", "→"].includes(label(e))
+    ];
+    const link = rules.map((rule) => items.find(rule)).find(Boolean);
+    const href = link?.getAttribute("href");
+    if (!href || href.startsWith("#") || link.hasAttribute("disabled") ||
+        link.getAttribute("aria-disabled") === "true" || link.classList?.contains("disabled")) {
+      return null;
+    }
+
+    let target;
+    try {
+      target = new URL(href, base);
+    } catch {
+      return null;
+    }
+    const here = new URL(base);
+    target.hash = here.hash = "";
+    const sameSite = target.host === here.host && /^https?:$/.test(target.protocol);
+    return sameSite && target.href !== here.href ? target.href : null;
   }
 
   function extractArticle() {
