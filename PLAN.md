@@ -10,6 +10,33 @@ and DRM-free books aloud with a good local voice. All speech runs on the iPhone.
 
 ## Next step
 
+**Phonon 31M: written on branch `phonon-voice`, not pushed, not compiled.** Settings → Voice model switches
+between Kokoro (default) and Phonon (`PhononVoice.swift`, FluidAudio 0.18.7 through
+`tools/fetch-fluidaudio.sh`). The Swift files parse; CI has not built them. Model:
+[gradium/phonon-31m-en](https://huggingface.co/gradium/phonon-31m-en), Apache-2.0. If
+FluidAudio fails, Gradium's own [xn-ptts](https://github.com/gradium-ai/xn-ptts) is the
+alternative.
+
+1. Push the branch when the user says so, then
+   `gh workflow run ios.yml --ref <branch>`.
+2. First phone test: choose Phonon, **Load voice** (about 170 MB), then **Speak test
+   sentence** twice. It reports seconds of audio against seconds of compute; read the
+   second result, because the first includes warm-up. If it is slow or crashes, stop
+   and ask.
+3. In airplane mode, relaunch, **Load voice** and speak the test sentence.
+4. Then listen to one article in both voices, and lock the phone during playback.
+
+Known: CPU and Neural Engine only; fixed seed 42; uses the `default` voice (no Phonon
+voice picker yet; the pack holds 12 US, 13 British and 12 character voices). The app
+deletes the old Chatterbox model at launch. Gradium's speed and quality figures were
+not measured through FluidAudio or on a 15 Pro Max.
+
+Chatterbox Nano (branch `chatterbox-voice`) was dropped: too slow, and it crashed
+preparing an article. Do not merge it. `dist/0.5.0-loudness/ReadAloud-unsigned.ipa` is
+the last build without it.
+
+### Earlier
+
 All the UI updates in `79f1d48` passed the phone tests, including CarPlay-related and
 series checks.
 
@@ -129,7 +156,7 @@ blank line around each block element. Articles saved earlier need re-importing.
 - iOS rejects GPU work in the background, so the app turns off the package's Metal
   "hybrid" generator and requests CPU / Neural Engine for every Core ML stage.
 - Fallback voice: Apple `AVSpeechSynthesizer`.
-- Deferred: Chatterbox Nano as a second voice.
+- Second voice model: Phonon 31M (see [Next step](#next-step)).
 
 ## Handoff from Safari
 
@@ -184,7 +211,7 @@ Long-text chunking and sentence highlighting, reading position, playback control
 PDF, Word (.docx) and text-file import, library of saved articles.
 
 **Phase 2 — polish.**
-Optional Chatterbox Nano. (The speed slider landed early in 0.5.0.)
+Phonon voice picker, if Phonon stays. (The speed slider landed early in 0.5.0.)
 (The voice picker landed early in 0.3.0; see below.)
 
 ## Where Phase 0 stands

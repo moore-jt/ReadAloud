@@ -35,6 +35,7 @@ final class SpeechController: ObservableObject {
     @Published private(set) var detail = "Load the voice, then open an article."
     @Published private(set) var handoffDescription = "No article imported yet."
     @Published private(set) var selectedVoice: KokoroVoice = KokoroVoiceStore.saved
+    @Published private(set) var engine = VoiceEngine.saved
 
     @Published private(set) var articleID: UUID?
     @Published private(set) var chunks: [String] = []
@@ -76,7 +77,7 @@ final class SpeechController: ObservableObject {
         repeating: "This is a representative sentence for a long article. ",
         count: 8
     )
-    private static let testText = "Hello from Lectern. Kokoro is running locally on this iPhone, with no server and no cloud voice."
+    private static let testText = "Hello from Lectern. This voice is running on your iPhone, with no server and no cloud voice."
 
     /// Saves the reading position. Set once by the root view, so it keeps
     /// working while the screen is locked.
@@ -86,6 +87,10 @@ final class SpeechController: ObservableObject {
     private weak var seriesLibrary: LibraryStore?
 
     private var tts: KokoroTTS?
+    private var testAudioSeconds = 0.0
+    private var testComputeSeconds = 0.0
+    /// The loaded model, whichever it is.
+    private var synthesize: (@Sendable (String) async throws -> KokoroAudio)?
     private var exportTask: Task<Void, Never>?
     /// Cancelled or failed exports that must not restart by themselves.
     private var skippedExports: Set<UUID> = []
@@ -127,6 +132,10 @@ final class SpeechController: ObservableObject {
 
     init() {
         sink.rate = speed
+        // Left on the phone by the Chatterbox trial, about 710 MB.
+        if let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
+            try? FileManager.default.removeItem(at: support.appendingPathComponent("fluidaudio/Models/chatterbox-nano"))
+        }
         fileEnd.onFinish = { [weak self] finished in
             guard let self else { return }
             if finished === self.filePlayer {
@@ -164,8 +173,31 @@ final class SpeechController: ObservableObject {
 
     // MARK: - Voice
 
-    func loadModel() {
+    /// Frees the current model and loads the other one.
+    func selectEngine(_ new: VoiceEngine) {
+        guard new != engine, !isLoading, export == nil || isAutoExport else { return }
+        stopAutoExport()
+        pause()
+        player = nil
+        synthesize = nil
+        tts = nil
+        cancellables.removeAll()
+        engine = new
+        UserDefaults.standard.set(new.rawValue, forKey: VoiceEngine.key)
+        modelState = .idle
+        detail = "Load the voice, then open an article."
+        loadModel()
+    }
+
+    /// `requested` is true only when the user tapped the button. Phonon
+    /// never loads by itself: it is a large download, and if it crashes, the
+    /// app must still open so that the voice can be switched back.
+    func loadModel(requested: Bool = false) {
         guard !isLoading, modelState != .ready else { return }
+        if engine == .phonon {
+            loadPhonon(requested: requested)
+            return
+        }
 
         isLoading = true
         cancellables.removeAll()
@@ -196,21 +228,12 @@ final class SpeechController: ObservableObject {
                 )
                 let loaded = try await KokoroTTS.load(resources: resources, computePolicy: noGPU)
                 let selection = voiceSelection
-                let streamer = StreamingSpeechPlayer(synthesize: { text in
+                tts = loaded
+                use { text in
                     try await runningMLXOnCPU {
                         try await loaded.synthesize(text, voice: selection.current)
                     }
-                }, sink: sink)
-
-                streamer.$state
-                    .receive(on: DispatchQueue.main)
-                    .sink { [weak self] state in
-                        self?.playerStateChanged(state)
-                    }
-                    .store(in: &cancellables)
-
-                player = streamer
-                tts = loaded
+                }
 
                 modelState = .loading("Warming up the Neural Engine")
                 detail = "Running a representative paragraph so the first article sentence is not delayed."
@@ -228,6 +251,69 @@ final class SpeechController: ObservableObject {
             }
             isLoading = false
         }
+    }
+
+    private func loadPhonon(requested: Bool) {
+        guard requested else {
+            detail = PhononVoice.isDownloaded
+                ? "Tap Load voice to use Phonon."
+                : "Phonon needs a one-time download of about 170 MB."
+            return
+        }
+
+        isLoading = true
+        modelState = .loading("Preparing Phonon")
+        detail = PhononVoice.isDownloaded
+            ? "Loading the model."
+            : "Downloading about 170 MB. Keep Lectern open."
+        UIApplication.shared.isIdleTimerDisabled = true
+        let started = Date()
+
+        Task {
+            do {
+                let voice = try await PhononVoice.load { [weak self] fraction in
+                    Task { @MainActor in
+                        guard let self, self.isLoading else { return }
+                        self.modelState = .loading("Preparing Phonon, \(Int(fraction * 100))%")
+                    }
+                }
+                use { KokoroAudio(samples: try await voice.synthesize($0)) }
+                modelState = .ready
+                detail = "Voice ready after \(Self.seconds(Date().timeIntervalSince(started))), including any download."
+            } catch {
+                modelState = .failed(error.localizedDescription)
+                detail = "Model load failed: \(error.localizedDescription)"
+            }
+            isLoading = false
+            UIApplication.shared.isIdleTimerDisabled = export != nil
+        }
+    }
+
+    private static func seconds(_ value: Double) -> String {
+        value.formatted(.number.precision(.fractionLength(1))) + " s"
+    }
+
+    /// Hands a loaded model to the test sentence player and to export.
+    private func use(_ model: @escaping @Sendable (String) async throws -> KokoroAudio) {
+        // Timed here, so the test sentence shows how fast the voice is.
+        let streamer = StreamingSpeechPlayer(synthesize: { [weak self] text in
+            let started = Date()
+            let audio = try await model(text)
+            let spent = Date().timeIntervalSince(started)
+            await MainActor.run { [weak self] in
+                self?.testAudioSeconds += Double(audio.samples.count) / 24_000
+                self?.testComputeSeconds += spent
+            }
+            return audio
+        }, sink: sink)
+        streamer.$state
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] state in
+                self?.playerStateChanged(state)
+            }
+            .store(in: &cancellables)
+        player = streamer
+        synthesize = model
     }
 
     // MARK: - Playback
@@ -373,8 +459,12 @@ final class SpeechController: ObservableObject {
         configureAudioSession()
         isTestPlayback = true
         isPlaying = true
+        testAudioSeconds = 0
+        testComputeSeconds = 0
         player.speak(Self.testText)
-        detail = "Playing the test sentence in \(selectedVoice.name)."
+        detail = engine == .kokoro
+            ? "Playing the test sentence in \(selectedVoice.name)."
+            : "Playing the test sentence."
     }
 
     private func speakCurrentChunk() {
@@ -431,7 +521,7 @@ final class SpeechController: ObservableObject {
             isTestPlayback = false
             isPlaying = false
             sink.shutdown()
-            detail = "Finished the test sentence."
+            detail = "Finished the test sentence: \(Self.seconds(testAudioSeconds)) of audio made in \(Self.seconds(testComputeSeconds))."
         case .stopped:
             if let error = player?.lastError {
                 isTestPlayback = false
@@ -502,7 +592,14 @@ final class SpeechController: ObservableObject {
             }
             return
         }
-        guard let tts, isReady, export == nil, !chunks.isEmpty else { return }
+        guard var model = synthesize, isReady, export == nil, !chunks.isEmpty else { return }
+        // Kokoro keeps the voice chosen now for the whole article, even if the
+        // picker changes during the export.
+        if engine == .kokoro, let tts {
+            let voice = selectedVoice.id
+            model = { text in try await runningMLXOnCPU { try await tts.synthesize(text, voice: voice) } }
+        }
+        let speak = model
         isAutoExport = auto
         // Saving some other article leaves the current one playing.
         if articleID == article.id || isTestPlayback { pause() }
@@ -511,7 +608,6 @@ final class SpeechController: ObservableObject {
         // iOS suspends the work if the screen locks.
         UIApplication.shared.isIdleTimerDisabled = true
 
-        let voice = selectedVoice.id
         let splitLongSentences = UserDefaults.standard.bool(forKey: "splitLongSentences")
         let temporary = FileManager.default.temporaryDirectory
             .appendingPathComponent("\(article.id.uuidString).m4a")
@@ -526,12 +622,21 @@ final class SpeechController: ObservableObject {
                     parts: parts,
                     splitLongSentences: splitLongSentences,
                     synthesize: { text in
-                        // Running the voice off screen crashes the app, so wait.
-                        while await MainActor.run(body: { UIApplication.shared.applicationState }) != .active {
-                            try await Task.sleep(for: .seconds(1))
-                        }
-                        return try await runningMLXOnCPU {
-                            try await tts.synthesize(text, voice: voice)
+                        var failures = 0
+                        while true {
+                            // Running the voice off screen crashes the app, so wait.
+                            while await MainActor.run(body: { UIApplication.shared.applicationState }) != .active {
+                                try await Task.sleep(for: .seconds(1))
+                            }
+                            do {
+                                return try await speak(text)
+                            } catch {
+                                // Locking the phone mid-sentence can fail it,
+                                // so try the sentence again.
+                                failures += 1
+                                if failures > 2 || Task.isCancelled { throw error }
+                                try await Task.sleep(for: .seconds(1))
+                            }
                         }
                     },
                     playhead: { [weak self] in
@@ -938,6 +1043,20 @@ private final class VoiceSelection: @unchecked Sendable {
         lock.lock()
         value = voice
         lock.unlock()
+    }
+}
+
+/// Which voice model reads. Kokoro ships in the app; Phonon is downloaded.
+enum VoiceEngine: String, CaseIterable {
+    case kokoro, phonon
+
+    static let key = "voice.engine"
+    static var saved: VoiceEngine {
+        VoiceEngine(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .kokoro
+    }
+
+    var name: String {
+        self == .kokoro ? "Kokoro-82M" : "Phonon 31M (beta)"
     }
 }
 

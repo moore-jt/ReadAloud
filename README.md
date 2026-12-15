@@ -12,7 +12,7 @@ Phase 1 adds the reading experience — sentence highlighting and tap-to-jump,
 saved reading position, play/pause and previous/next sentence controls, PDF and
 `.docx` import, and a library of saved articles. Version 0.3.0 adds the voice
 picker: 28 English Kokoro voices, switchable while reading. Still out of scope:
-Share Extension and Chatterbox Nano.
+Share Extension.
 
 ## Status
 
@@ -60,6 +60,11 @@ machine, so CI is the first compile signal.
 
 ## Voice
 
+- **Settings → Voice model** switches between Kokoro (default) and Phonon 31M
+  (beta, Gradium's default English voice, through FluidAudio 0.18.7). Phonon is a
+  one-time download of about 170 MB, loads only when tapped, and runs on the CPU
+  and Neural Engine. **Speak test sentence** reports how long the audio took to
+  make. Not yet tested on the phone.
 - Kokoro-82M, 28 English voices: 11 American female, 9 American male, 4 British
   female, 4 British male. The picker groups them by accent and gender, tapping a
   row selects it and auditions the test sentence, and a switch lands on the next
@@ -227,7 +232,10 @@ it never got the chance, so `tools/refresh-watch.ps1` covers that gap:
 - The daemon auto-starts at login (HKCU `Run` key, `Sideloadly Daemon`).
 - A scheduled task, **ReadAloud Refresh Watch**, runs the script at 08:00 and
   20:00 daily and also after a missed run (`StartWhenAvailable`).
-- The script restarts the daemon if it died, reads the real profile expiry from
+- Wi-Fi refresh needs Apple's Bonjour (`winget install Apple.Bonjour`) and
+  iTunes' Wi-Fi sync.
+- The script restarts the daemon if it died or has logged nothing for 3h, reads
+  the real profile expiry from
   `%LOCALAPPDATA%\Sideloadly\account-appids.json`, and shows a Windows toast at
   72h, 24h, and after expiry — at most one per day per level.
 - Every run is appended to `%LOCALAPPDATA%\ReadAloud\refresh-watch.log`, and a

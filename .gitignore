@@ -13,3 +13,4 @@ Config/Safari-Info.plist
 Sources/App/Resources/KokoroRuntime/*
 !Sources/App/Resources/KokoroRuntime/.gitkeep
 .freebuff/
+Vendor/

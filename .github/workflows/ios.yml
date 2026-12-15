@@ -72,6 +72,9 @@ jobs:
           restore-keys: |
             spm-${{ runner.os }}-
 
+      - name: Fetch FluidAudio
+        run: bash tools/fetch-fluidaudio.sh
+
       - name: Generate Xcode project
         run: xcodegen generate
 

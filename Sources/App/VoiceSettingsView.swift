@@ -19,8 +19,11 @@ struct VoiceSettingsView: View {
                 } footer: {
                     Text("Breaks long sentences at natural pauses so the voice does not stop partway through. Applies to audio prepared from now on. To redo an article, open it and choose Delete saved audio.")
                 }
+                enginePicker
                 voiceSection
-                voicePicker
+                if speech.engine == .kokoro {
+                    voicePicker
+                }
                 safariInstructions
             }
             .navigationTitle("Settings")
@@ -30,6 +33,23 @@ struct VoiceSettingsView: View {
                     Button("Done") { dismiss() }
                 }
             }
+        }
+    }
+
+    private var enginePicker: some View {
+        Section {
+            Picker("Voice model", selection: Binding(get: { speech.engine }, set: { speech.selectEngine($0) })) {
+                ForEach(VoiceEngine.allCases, id: \.self) { engine in
+                    Text(engine.name).tag(engine)
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+            .disabled(speech.isLoadingModel || (speech.export != nil && !speech.isAutoExport))
+        } header: {
+            Text("Voice model")
+        } footer: {
+            Text("Saved audio keeps the voice it was made with. To redo an article, open it and choose Delete saved audio.")
         }
     }
 
@@ -53,9 +73,13 @@ struct VoiceSettingsView: View {
 
             if !speech.isReady {
                 Button {
-                    speech.loadModel()
+                    speech.loadModel(requested: true)
                 } label: {
-                    Label("Load Kokoro voice", systemImage: "waveform")
+                    if speech.engine == .phonon && !PhononVoice.isDownloaded {
+                        Label("Download voice (about 170 MB)", systemImage: "arrow.down.circle")
+                    } else {
+                        Label("Load voice", systemImage: "waveform")
+                    }
                 }
                 .disabled(speech.isLoadingModel)
             }
@@ -75,9 +99,11 @@ struct VoiceSettingsView: View {
                 }
             }
         } header: {
-            Text("Kokoro-82M")
+            Text(speech.engine.name)
         } footer: {
-            Text("Kokoro ships 28 English voices. A switch takes effect on the next sentence.")
+            Text(speech.engine == .kokoro
+                ? "Kokoro ships 28 English voices. A switch takes effect on the next sentence."
+                : "Phonon's default English voice. Preparing audio needs Lectern on screen.")
         }
     }
 

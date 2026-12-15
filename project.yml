@@ -18,6 +18,9 @@ packages:
   KokoroTTS:
     url: https://github.com/mattmireles/kokoro-coreml.git
     revision: 6b3bbac077831ff7d4dd68a472c05dd2653237f7
+  # Runs the Phonon voice (Core ML). Run tools/fetch-fluidaudio.sh first.
+  FluidAudio:
+    path: Vendor/FluidAudio
   # Already pulled in by KokoroTTS; listed so the app can keep it off the GPU.
   # The version must match the one MisakiSwift pins.
   mlx-swift:
@@ -61,6 +64,8 @@ targets:
         embed: true
       - package: KokoroTTS
         product: KokoroTTS
+      - package: FluidAudio
+        product: FluidAudio
       - package: mlx-swift
         product: MLX
       - package: mlx-swift-lm
