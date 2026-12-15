@@ -124,6 +124,19 @@ function Save-State {
 
 # --- 1. Keep the daemon alive -------------------------------------------------
 $daemon = Get-Process -Name 'sideloadlydaemon' -ErrorAction SilentlyContinue
+
+# The daemon can hang while still running. A healthy one logs about hourly, so
+# restart it after 3h of silence (a needless restart after sleep is harmless).
+$DaemonLog = Join-Path $SideloadlyDir 'sideloadlydaemon.log'
+$staleAt   = (Get-Date).AddHours(-3)
+if ($daemon -and (Test-Path $DaemonLog) -and (Test-Path $DaemonExe) -and
+    (Get-Item $DaemonLog).LastWriteTime -lt $staleAt -and
+    -not ($daemon | Where-Object { $_.StartTime -ge $staleAt })) {
+    $daemon | Stop-Process -Force
+    Write-Log 'Daemon had logged nothing for 3h; restarting it.'
+    $daemon = $null
+}
+
 if (-not $daemon) {
     if (Test-Path $DaemonExe) {
         Start-Process -FilePath $DaemonExe -WindowStyle Hidden
