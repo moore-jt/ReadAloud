@@ -10,26 +10,17 @@ and DRM-free books aloud with a good local voice. All speech runs on the iPhone.
 
 ## Next step
 
-**Phonon 31M: builds, not yet tested on the phone.** Settings → Voice model switches
+Nothing is blocking. The one open check is **Smoother long sentences** under Earlier.
+
+**Phonon 31M passed the phone tests (2026-12-15)** on `dist/0.5.0-voices/ReadAloud-unsigned.ipa`
+(run `49453104516`, branch `phonon-voice`, not yet merged to `main`). Settings → Voice model switches
 between Kokoro (default) and Phonon (`PhononVoice.swift`, FluidAudio 0.18.7 through
-`tools/fetch-fluidaudio.sh`). Branch `phonon-voice` is pushed; run `49446337018` built
-`dist/0.5.0-phonon/ReadAloud-unsigned.ipa`. Model:
+`tools/fetch-fluidaudio.sh`). Phonon lists its default voice plus 37 US, British and character
+voices once loaded. Settings also has **Save series audio automatically** (on by default). Model:
 [gradium/phonon-31m-en](https://huggingface.co/gradium/phonon-31m-en), Apache-2.0. If
-FluidAudio fails, Gradium's own [xn-ptts](https://github.com/gradium-ai/xn-ptts) is the
-alternative.
-
-1. Install that IPA with Sideloadly.
-2. First phone test: choose Phonon, **Load voice** (about 170 MB), then **Speak test
-   sentence** twice. It reports seconds of audio against seconds of compute; read the
-   second result, because the first includes warm-up. If it is slow or crashes, stop
-   and ask.
-3. In airplane mode, relaunch, **Load voice** and speak the test sentence.
-4. Then listen to one article in both voices, and lock the phone during playback.
-
-Known: CPU and Neural Engine only; fixed seed 42; Settings lists the pack's
-voices once Phonon loads (default, 12 US, 13 British, 12 character; added after the IPA above). The app
-deletes the old Chatterbox model at launch. Gradium's speed and quality figures were
-not measured through FluidAudio or on a 15 Pro Max.
+FluidAudio ever fails, Gradium's own [xn-ptts](https://github.com/gradium-ai/xn-ptts) is the
+alternative. CPU and Neural Engine only; fixed seed 42. The app deletes the old Chatterbox model at
+launch.
 
 Chatterbox Nano (branch deleted; last commit `d31c445`) was dropped: too slow, and it crashed
 preparing an article. `dist/0.5.0-loudness/ReadAloud-unsigned.ipa` is
