@@ -26,8 +26,8 @@ alternative.
 3. In airplane mode, relaunch, **Load voice** and speak the test sentence.
 4. Then listen to one article in both voices, and lock the phone during playback.
 
-Known: CPU and Neural Engine only; fixed seed 42; uses the `default` voice (no Phonon
-voice picker yet; the pack holds 12 US, 13 British and 12 character voices). The app
+Known: CPU and Neural Engine only; fixed seed 42; Settings lists the pack's
+voices once Phonon loads (default, 12 US, 13 British, 12 character; added after the IPA above). The app
 deletes the old Chatterbox model at launch. Gradium's speed and quality figures were
 not measured through FluidAudio or on a 15 Pro Max.
 

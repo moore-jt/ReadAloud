@@ -29,6 +29,8 @@ struct VoiceSettingsView: View {
                 voiceSection
                 if speech.engine == .kokoro {
                     voicePicker
+                } else {
+                    phononPicker
                 }
                 safariInstructions
             }
@@ -109,7 +111,7 @@ struct VoiceSettingsView: View {
         } footer: {
             Text(speech.engine == .kokoro
                 ? "Kokoro ships 28 English voices. A switch takes effect on the next sentence."
-                : "Phonon's default English voice. Preparing audio needs Lectern on screen.")
+                : "Load the voice to see Phonon's voices. A switch takes effect on the next sentence. Preparing audio needs Lectern on screen.")
         }
     }
 
@@ -154,6 +156,37 @@ struct VoiceSettingsView: View {
         .buttonStyle(.plain)
         .accessibilityLabel("\(voice.name), \(voice.sectionTitle)")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var phononPicker: some View {
+        ForEach(PhononVoice.sections(of: speech.phononVoices), id: \.title) { section in
+            Section(section.title) {
+                ForEach(section.voices, id: \.self) { voice in
+                    let isSelected = speech.phononVoice == voice
+
+                    Button {
+                        speech.selectPhononVoice(voice)
+                        if speech.isReady {
+                            speech.playTestSentence()
+                        }
+                    } label: {
+                        HStack {
+                            Text(PhononVoice.name(of: voice))
+                                .font(.body.weight(isSelected ? .semibold : .regular))
+                            Spacer()
+                            if isSelected {
+                                Image(systemName: "checkmark")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(Color.accentColor)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+            }
+        }
     }
 
     private var safariInstructions: some View {

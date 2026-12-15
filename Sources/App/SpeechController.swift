@@ -36,6 +36,9 @@ final class SpeechController: ObservableObject {
     @Published private(set) var handoffDescription = "No article imported yet."
     @Published private(set) var selectedVoice: KokoroVoice = KokoroVoiceStore.saved
     @Published private(set) var engine = VoiceEngine.saved
+    @Published private(set) var phononVoice = PhononVoice.savedVoice
+    /// Filled when Phonon loads.
+    @Published private(set) var phononVoices: [String] = []
 
     @Published private(set) var articleID: UUID?
     @Published private(set) var chunks: [String] = []
@@ -105,6 +108,8 @@ final class SpeechController: ObservableObject {
     private var systemObservers: Set<AnyCancellable> = []
     private var articleTitle = ""
     private let voiceSelection = VoiceSelection(KokoroVoiceStore.saved.id)
+    private let phononSelection = VoiceSelection(PhononVoice.savedVoice)
+    private var phonon: PhononVoice?
     private var cancellables: Set<AnyCancellable> = []
     private var isLoading = false
     private var isTestPlayback = false
@@ -181,6 +186,7 @@ final class SpeechController: ObservableObject {
         player = nil
         synthesize = nil
         tts = nil
+        phonon = nil
         cancellables.removeAll()
         engine = new
         UserDefaults.standard.set(new.rawValue, forKey: VoiceEngine.key)
@@ -277,7 +283,11 @@ final class SpeechController: ObservableObject {
                         self.modelState = .loading("Preparing Phonon, \(Int(fraction * 100))%")
                     }
                 }
-                use { KokoroAudio(samples: try await voice.synthesize($0)) }
+                phononVoices = try await voice.voices()
+                if !phononVoices.contains(phononVoice) { setPhononVoice("default") }
+                phonon = voice
+                let selection = phononSelection
+                use { KokoroAudio(samples: try await voice.synthesize($0, voice: selection.current)) }
                 modelState = .ready
                 detail = "Voice ready after \(Self.seconds(Date().timeIntervalSince(started))), including any download."
             } catch {
@@ -373,18 +383,34 @@ final class SpeechController: ObservableObject {
     /// a sentence already speaking is restarted in the new voice.
     func selectVoice(_ voice: KokoroVoice) {
         guard voice.id != selectedVoice.id else { return }
+        changeVoice(to: voice.name) {
+            selectedVoice = voice
+            voiceSelection.set(voice.id)
+            KokoroVoiceStore.save(voice)
+        }
+    }
 
+    func selectPhononVoice(_ voice: String) {
+        guard voice != phononVoice else { return }
+        changeVoice(to: PhononVoice.name(of: voice)) { setPhononVoice(voice) }
+    }
+
+    private func setPhononVoice(_ voice: String) {
+        phononVoice = voice
+        phononSelection.set(voice)
+        PhononVoice.save(voice: voice)
+    }
+
+    private func changeVoice(to name: String, _ change: () -> Void) {
         let wasPlaying = isPlaying
         pause()
-        selectedVoice = voice
-        voiceSelection.set(voice.id)
-        KokoroVoiceStore.save(voice)
+        change()
 
         guard modelState == .ready else { return }
         if wasPlaying {
             speakCurrentChunk()
         } else {
-            detail = "Voice set to \(voice.name)."
+            detail = "Voice set to \(name)."
         }
     }
 
@@ -462,9 +488,8 @@ final class SpeechController: ObservableObject {
         testAudioSeconds = 0
         testComputeSeconds = 0
         player.speak(Self.testText)
-        detail = engine == .kokoro
-            ? "Playing the test sentence in \(selectedVoice.name)."
-            : "Playing the test sentence."
+        let name = engine == .kokoro ? selectedVoice.name : PhononVoice.name(of: phononVoice)
+        detail = "Playing the test sentence in \(name)."
     }
 
     private func speakCurrentChunk() {
@@ -593,11 +618,14 @@ final class SpeechController: ObservableObject {
             return
         }
         guard var model = synthesize, isReady, export == nil, !chunks.isEmpty else { return }
-        // Kokoro keeps the voice chosen now for the whole article, even if the
+        // The voice chosen now is kept for the whole article, even if the
         // picker changes during the export.
         if engine == .kokoro, let tts {
             let voice = selectedVoice.id
             model = { text in try await runningMLXOnCPU { try await tts.synthesize(text, voice: voice) } }
+        } else if engine == .phonon, let phonon {
+            let voice = phononVoice
+            model = { KokoroAudio(samples: try await phonon.synthesize($0, voice: voice)) }
         }
         let speak = model
         isAutoExport = auto
@@ -1029,21 +1057,21 @@ private final class FileEndDelegate: NSObject, AVAudioPlayerDelegate {
 
 /// Holds the selected voice where the streaming player's sendable synthesis
 /// closure can read it without hopping to the main actor for every sentence.
-private final class VoiceSelection: @unchecked Sendable {
+private final class VoiceSelection<Voice>: @unchecked Sendable {
     private let lock = NSLock()
-    private var value: KokoroVoiceID
+    private var value: Voice
 
-    init(_ voice: KokoroVoiceID) {
+    init(_ voice: Voice) {
         value = voice
     }
 
-    var current: KokoroVoiceID {
+    var current: Voice {
         lock.lock()
         defer { lock.unlock() }
         return value
     }
 
-    func set(_ voice: KokoroVoiceID) {
+    func set(_ voice: Voice) {
         lock.lock()
         value = voice
         lock.unlock()

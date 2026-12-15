@@ -61,7 +61,8 @@ machine, so CI is the first compile signal.
 ## Voice
 
 - **Settings → Voice model** switches between Kokoro (default) and Phonon 31M
-  (beta, Gradium's default English voice, through FluidAudio 0.18.7). Phonon is a
+  (beta, through FluidAudio 0.18.7). Once Phonon is loaded, Settings lists its
+  default voice and 37 others: American, British and character voices. Phonon is a
   one-time download of about 170 MB, loads only when tapped, and runs on the CPU
   and Neural Engine. **Speak test sentence** reports how long the audio took to
   make. Not yet tested on the phone.
