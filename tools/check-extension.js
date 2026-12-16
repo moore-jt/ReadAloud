@@ -52,5 +52,36 @@ async function popup({ reply, hasContentScript = true }) {
   const result = vm.runInContext(`(function () {\n${body}\n})()`, context);
   assert.strictEqual(result.text, selected.trim());
 
+  // The next-chapter finder, on the markup of Novelfull and Royal Road.
+  const finder = vm.createContext({ URL, document: {}, location: { href: "https://example.com" } });
+  vm.runInContext(`${read("content.js")}`, finder);
+  const el = (text, attrs = {}) => ({
+    textContent: text,
+    id: attrs.id || "",
+    classList: { contains: (name) => (attrs.class || "").split(" ").includes(name) },
+    hasAttribute: (name) => name in attrs,
+    getAttribute: (name) => attrs[name] ?? null
+  });
+  const next = (page, base) => finder.readAloudFindNext({ querySelectorAll: () => page }, base);
+  const rr = "https://www.royalroad.com/fiction/1/x/chapter/2/chapter-103";
+  const royal = [
+    el("\n Previous \nChapter", { href: "/fiction/1/x/chapter/1/chapter-102", class: "btn btn-primary" }),
+    el("\n Next \nChapter ", { href: "/fiction/1/x/chapter/3/chapter-104", class: "btn btn-primary" })
+  ];
+  assert.strictEqual(next(royal, rr), "https://www.royalroad.com/fiction/1/x/chapter/3/chapter-104");
+  const nf = "https://novelfull.com/s/chapter-4701.html";
+  const novel = [
+    el("Prev Chapter", { href: "/s/chapter-4700.html", id: "prev_chap" }),
+    el("Next Chapter", { href: "/s/chapter-4702.html", id: "next_chap" }),
+    el("Next Chapter", { href: "/s/chapter-4702.html", id: "next_chap" })
+  ];
+  assert.strictEqual(next(novel, nf), "https://novelfull.com/s/chapter-4702.html");
+  // The last chapter: Novelfull's disabled button has no href, and a later "Next" link must not be used.
+  const last = [el("Next Chapter", { id: "next_chap", class: "btn disabled", disabled: "" }), el("Next Chapter", { href: "/other" })];
+  assert.strictEqual(next(last, nf), null);
+  assert.strictEqual(next([el("Previous Chapter", { href: "/p" })], nf), null);
+  assert.strictEqual(next([el("rel", { rel: "next", href: "https://evil.example/c" })], nf), null);
+  assert.strictEqual(next([el("Next Chapter", { href: "/s/chapter-4701.html#top" })], nf), null);
+
   console.log("extension checks passed");
 })();

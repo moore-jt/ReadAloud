@@ -49,6 +49,7 @@ private struct SeriesDetailView: View {
 
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var speech: SpeechController
+    @EnvironmentObject private var chapters: ChapterLoader
 
     var body: some View {
         if let series = library.series.first(where: { $0.id == seriesID }) {
@@ -90,6 +91,38 @@ private struct SeriesDetailView: View {
                     changed.articleIDs.remove(atOffsets: offsets)
                     library.update(changed)
                 }
+            }
+
+            Section {
+                Toggle("Load new chapters", isOn: Binding(
+                    get: { series.loadsChapters },
+                    set: { value in
+                        var changed = series
+                        changed.autoLoad = value
+                        library.update(changed)
+                    }
+                ))
+                Button {
+                    chapters.loadAhead(in: library, only: series.id)
+                } label: {
+                    Label("Check for a new chapter now", systemImage: "arrow.clockwise")
+                }
+                .disabled(chapters.loading != nil)
+
+                if chapters.loading == series.id {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                        Text("Loading chapters…")
+                            .foregroundStyle(.secondary)
+                    }
+                } else if let result = chapters.status[series.id] {
+                    Text(result)
+                        .foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("Web chapters")
+            } footer: {
+                Text("Follows the Next Chapter link of the last article. Automatic loading also needs the switch in Settings; Check now works either way.")
             }
 
             Section("Name") {

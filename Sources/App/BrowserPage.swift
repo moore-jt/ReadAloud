@@ -37,6 +37,52 @@ final class BrowserPage: ObservableObject {
         return current.absoluteString.prefix { $0 != "#" } != first.absoluteString.prefix { $0 != "#" }
     }
 
+    /// A chapter read in a hidden web view, and the link to the one after it.
+    struct Chapter {
+        let article: ImportPayload
+        let next: URL?
+    }
+
+    /// Loads a page in a web view nobody sees and reads it. It shares the app's
+    /// cookies, runs the page's scripts, and is thrown away afterwards.
+    static func chapter(at url: URL) async throws -> Chapter {
+        let page = BrowserPage()
+        try await page.loadAndWait(url)
+        // shortcut: a fixed pause for pages that build their text with scripts,
+        // wait for the text to appear instead if a site needs longer.
+        try await Task.sleep(for: .seconds(1.5))
+        // A bot check loads fine but holds none of the chapter.
+        if page.webView.title?.localizedCaseInsensitiveContains("just a moment") == true {
+            throw WebPageError.blocked
+        }
+        return Chapter(article: try await page.extractArticle(), next: try await page.findNext())
+    }
+
+    /// The link to the next chapter, found by the extension's own finder.
+    func findNext() async throws -> URL? {
+        let body = "\(try Self.script("content"))\nreturn globalThis.readAloudFindNext();"
+        let result = try await webView.callAsyncJavaScript(body, arguments: [:], in: nil, contentWorld: .defaultClient)
+        return (result as? String).flatMap(URL.init(string:))
+    }
+
+    private let waiter = LoadWaiter()
+
+    /// Returns once the page has loaded, or throws if it fails or takes too long.
+    private func loadAndWait(_ url: URL, timeout: TimeInterval = 30) async throws {
+        webView.navigationDelegate = waiter
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            waiter.onDone = { error in
+                if let error { continuation.resume(throwing: error) } else { continuation.resume() }
+            }
+            webView.load(URLRequest(url: url))
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(timeout))
+                self?.waiter.done(WebPageError.timedOut)
+                self?.webView.stopLoading()
+            }
+        }
+    }
+
     /// Runs the Safari extension's own extractor on the page as it is shown,
     /// in an isolated world so the page's scripts cannot interfere.
     func extractArticle() async throws -> ImportPayload {
@@ -72,12 +118,36 @@ final class BrowserPage: ObservableObject {
     }
 }
 
+/// Reports how one load ended, once.
+private final class LoadWaiter: NSObject, WKNavigationDelegate {
+    var onDone: ((Error?) -> Void)?
+
+    func done(_ error: Error?) {
+        onDone?(error)
+        onDone = nil
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { done(nil) }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { done(error) }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        done(error)
+    }
+}
+
 private enum WebPageError: LocalizedError {
     case noText
+    case timedOut
+    case blocked
     case missingScript(String)
 
     var errorDescription: String? {
         switch self {
+        case .timedOut:
+            return "The page took too long to load."
+        case .blocked:
+            return "The site asked for a human check instead of showing the page."
         case .noText:
             return "No readable text was found on this page. Wait for it to finish loading, or select the text you want and try again."
         case .missingScript(let name):
